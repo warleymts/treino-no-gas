@@ -36,7 +36,8 @@ async function semInternet() {
   try {
     await navigator.serviceWorker.register('sw.js');
     const reg = await navigator.serviceWorker.ready;
-    setTimeout(() => reg.active?.postMessage({ guarda: DESENHOS }), 3000);
+    const guarda = () => reg.active?.postMessage({ guarda: DESENHOS });
+    setTimeout(guarda, 3000); addEventListener('online', guarda); // caiu no meio: continua quando a internet volta
   } catch (e) { console.warn('Sem modo offline:', e); }
 }
 

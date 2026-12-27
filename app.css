@@ -45,7 +45,7 @@ label:has(input[type=file]:focus-visible) { outline: 3px solid var(--traco); out
 .ico { flex: none; display: block; }
 .nota { color: var(--fraco); font-size: .9375rem; }
 .erro { color: var(--agulha); font-weight: 600; }
-.carregando { padding: 40vh 24px; text-align: center; color: var(--fraco); }
+.carregando { padding: 40vh 24px; text-align: center; color: var(--fraco); } .carregando .bt { margin-top: 16px; }
 
 /* ---------- estrutura ---------- */
 .app { max-width: 540px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; background: var(--rejunte); padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
@@ -211,7 +211,7 @@ input::placeholder { color: var(--fraco); opacity: .8; }
 .vezes { font-size: 1.5rem; font-weight: 800; color: var(--traco); }
 .passos { counter-reset: p; display: grid; gap: 14px; } .passos li { counter-increment: p; position: relative; padding-left: 40px; min-height: 28px; line-height: 1.45; }
 .passos li::before { content: counter(p); position: absolute; left: 0; top: -1px; width: 28px; height: 28px; border-radius: 4px; display: grid; place-items: center; background: var(--pintado); color: var(--sobre); font-weight: 700; }
-.tecla { display: inline-grid; place-items: center; width: 28px; height: 28px; vertical-align: -8px; border-radius: 6px; background: var(--aguada); color: var(--traco); }
+.junto { white-space: nowrap; } .tecla { display: inline-grid; place-items: center; width: 28px; height: 28px; vertical-align: -8px; border-radius: 6px; background: var(--aguada); color: var(--traco); }
 .saldo { display: grid; gap: 8px; } .saldo p { display: flex; align-items: center; gap: 8px; line-height: 1.25; }
 .selo { flex: none; font-style: normal; font-size: .8125rem; font-weight: 700; background: var(--gas); color: var(--escrito); padding: 3px 8px; border-radius: 3px; line-height: 1.1; }
 
