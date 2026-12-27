@@ -1,0 +1,9 @@
+{
+  "name": "treino-no-gas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"testes/*.test.mjs\"",
+    "dev": "python3 -m http.server 8080"
+  }
+}

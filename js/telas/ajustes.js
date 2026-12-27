@@ -1,0 +1,52 @@
+import { html, useState, useEffect } from '../vendor/preact-htm.js';
+import * as A from '../estado.js';
+import { abreFolha, voltar, trocaRota } from '../nav.js';
+import { iphone, instalado, convite, instala, temVibra, temTela, aplicaTema, guardados, DESENHOS } from '../aparelho.js';
+import { Ico, Passo, Opcoes, Chave, confirma, Folha } from '../pecas.js';
+import { InstalaIphone } from './hoje.js';
+const { E } = A;
+
+export function Ajustes() {
+  const [ocupado, ocupar] = useState(''), [erro, deuErro] = useState('');
+  const exporta = async () => {
+    ocupar('Montando a cópia'); deuErro('');
+    try {
+      const f = await A.montaBackup();
+      if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); A.ajusta('copia', Date.now()); ocupar(''); return; } catch (e) { if (e.name === 'AbortError') { ocupar(''); return; } } }
+      const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 3e4);
+      A.ajusta('copia', Date.now()); A.avisa('Cópia salva nos downloads');
+    } catch (e) { console.error(e); deuErro('Não consegui montar a cópia. Tente de novo.'); }
+    ocupar('');
+  };
+  const importa = async ev => {
+    const arq = ev.target.files[0]; ev.target.value = ''; if (!arq) return;
+    deuErro(''); const { erro, j } = await A.leBackup(arq);
+    if (erro) return deuErro(erro);
+    const n = j.sessoes.length, quando = new Date(j.em).toLocaleDateString('pt-BR');
+    if (!await confirma({ titulo: 'Restaurar esta cópia?', texto: `É de ${quando}, com ${n} ${n === 1 ? 'treino' : 'treinos'} e ${j.fotos.length} ${j.fotos.length === 1 ? 'foto' : 'fotos'}. Ele troca tudo que está neste aparelho.`, sim: 'Restaurar' })) return;
+    ocupar('Restaurando');
+    try { await A.aplicaBackup(j); aplicaTema(); A.avisa('Cópia restaurada'); } catch (e) { console.error(e); deuErro('Não consegui restaurar. Seus dados continuam como estavam.'); }
+    ocupar('');
+  };
+  const zera = async () => { if (await confirma({ titulo: 'Apagar tudo?', texto: 'Ficha, treinos, fotos e regulagens somem deste aparelho. Não dá para desfazer. Guarde uma cópia antes se tiver dúvida.', sim: 'Apagar tudo', perigo: true })) { await A.apagaTudo(); aplicaTema(); trocaRota('hoje'); } };
+  const auto = E.ajustes.meta == null;
+  const [n, conta] = useState(null);
+  useEffect(() => { const ve = () => guardados().then(conta, () => {}); ve(); const t = setInterval(ve, 1500); return () => clearInterval(t); }, []);
+  return html`<section class="tela-ajustes">
+    <header class="barra"><button type="button" class="so-ico" aria-label="Voltar" onClick=${() => voltar('hoje')}><${Ico} n="volta"/></button><h1>Ajustes</h1><i></i></header>
+    <div class="placa"><h2>Meta da semana</h2><${Passo} rotulo="treinos por semana" un=${A.meta() === 1 ? 'treino' : 'treinos'} min=${1} max=${7} valor=${A.meta() || null} aoMudar=${v => A.ajusta('meta', v)}/><p class="nota">${auto ? 'Segue o número de dias com ficha.' : html`<button type="button" class="bt texto" onClick=${() => A.ajusta('meta', null)}>Voltar a seguir a ficha</button>`}</p></div>
+    <div class="placa"><h2>Durante o treino</h2>
+      <${Chave} rotulo="Bipe no fim do descanso" nota=${iphone ? 'No modo silencioso o iPhone não toca' : ''} ligado=${E.ajustes.som} aoMudar=${v => A.ajusta('som', v)}/>
+      ${temVibra && html`<${Chave} rotulo="Vibrar no fim do descanso" ligado=${E.ajustes.vibra} aoMudar=${v => A.ajusta('vibra', v)}/>`}
+      ${temTela && html`<${Chave} rotulo="Manter a tela acesa" nota="Do check-in até concluir o treino" ligado=${E.ajustes.tela} aoMudar=${v => A.ajusta('tela', v)}/>`}</div>
+    <div class="placa"><h2>Aparência</h2><${Opcoes} rotulo="Aparência" opcoes=${[['auto', 'Igual ao celular'], ['claro', 'Clara'], ['escuro', 'Escura']]} valor=${E.ajustes.tema} aoMudar=${v => { A.ajusta('tema', v); aplicaTema(); }}/></div>
+    <div class="placa"><h2>Cópia de segurança</h2><p>Seus dados ficam só neste aparelho. Guarde uma cópia de vez em quando, com a ficha, os treinos e as fotos.</p>
+      ${!E.guarda && html`<p class="erro">Este navegador não está guardando os dados. Eles somem quando você fechar.</p>`}
+      <div class="linha-bt"><button type="button" class="bt linha" disabled=${!!ocupado} onClick=${exporta}><${Ico} n="sobe"/>Guardar cópia</button><label class="bt linha"><${Ico} n="desce"/>Restaurar<input type="file" accept="application/json,.json" onChange=${importa}/></label></div>
+      ${ocupado && html`<p class="nota" role="status">${ocupado}…</p>`}${erro && html`<p class="erro" role="alert">${erro}</p>`}</div>
+    ${n != null && html`<div class="placa"><h2>Sem internet</h2><p>${n >= DESENHOS.length ? 'Pronto: o app e todos os bonecos já estão no celular.' : `Guardando os bonecos no celular: ${Math.round(n / DESENHOS.length * 100)}%. Deixe o app aberto com internet até terminar.`}</p></div>`}
+    ${!instalado() && (iphone || convite) && html`<div class="placa"><h2>Instalar</h2>${iphone ? html`<${InstalaIphone}/>` : html`<button type="button" class="bt linha" onClick=${instala}><${Ico} n="instala"/>Instalar no celular</button>`}</div>`}
+    <div class="placa"><button type="button" class="bt texto" onClick=${() => abreFolha(Creditos)}>Créditos dos desenhos e da fonte</button><button type="button" class="bt perigo" onClick=${zera}><${Ico} n="lixo"/>Apagar tudo deste aparelho</button></div>
+  </section>`;
+}
+const Creditos = () => html`<${Folha} titulo="Créditos"><p>Os bonecos são adaptados do Everkinetic, de Greg Priday e Frank Paczynski, sob a licença <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Mudanças: quadros alinhados, reenquadrados e vetorizados, traço uniforme e uma camada de cor. As versões daqui seguem a mesma licença.</p><p>Fonte Gabarito, da Naipe Foundry, sob a SIL Open Font License. Interface com Preact e htm.</p></${Folha}>`;

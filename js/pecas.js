@@ -1,0 +1,160 @@
+// Peças de tela reaproveitadas: ícones, boneco, foto, registro, manômetro, ladrilho, controles.
+import { html, useState, useEffect, useLayoutEffect, useRef } from './vendor/preact-htm.js';
+import { E, ex as acha, urlFoto, poeFoto, tiraFoto } from './estado.js';
+import { abreFolha, fechaFolha } from './nav.js';
+import { mostra, num } from './logica.js';
+
+/* ---------- ícones (traço de 2 px, como os desenhos) ---------- */
+const TRACOS = {
+  hoje: 'M12 3c.8 3.600 5.500 5.800 5.500 11a5.500 5.500 0 0 1-11 0c0-2.200 1-3.800 2.200-5.100.3 1.300.9 2.100 1.700 2.600C10.200 8.400 10.700 5.300 12 3Z',
+  ficha: 'M6 4h12v17H6zM9 4V2.800h6V4M9.500 9.500h5M9.500 13h5M9.500 16.500h3',
+  maquinas: 'M3 9.500v5M6 7v10M18 7v10M21 9.500v5M6 12h12',
+  painel: 'M3.500 3.500h7.500v7.500H3.500zM13 3.500h7.500v7.500H13zM3.500 13h7.500v7.500H3.500zM13 13h7.500v7.500H13zM3.500 11A7.500 7.500 0 0 0 11 3.500M13 20.500A7.500 7.500 0 0 1 20.500 13',
+  ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400ZM9 14.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400Z',
+  camera: 'M4 7.500h3.500L9 5h6l1.500 2.500H20V19H4zM12 9.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7Z',
+  galeria: 'M4 5h16v14H4zM4 16l4.500-4.500 4 4L15 13l5 4.500M15 8.200v.1',
+  busca: 'M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13ZM15.500 15.500 20.500 20.500',
+  mais: 'M12 5v14M5 12h14', menos: 'M5 12h14', ok: 'M4.500 12.500 10 18 19.500 6.500', x: 'M6 6l12 12M18 6 6 18',
+  volta: 'M15 5l-7 7 7 7', segue: 'M9 5l7 7-7 7', lixo: 'M5 7h14M9 7V4.500h6V7M7 7l.8 13h8.400L17 7M10.500 10.500v6M13.500 10.500v6',
+  copia: 'M8 8h12v12H8zM16 8V4H4v12h4', troca: 'M4 9h14l-4-4M20 15H6l4 4', lapis: 'M4 20l1-4L16.500 4.500l3 3L8 19zM14 7l3 3',
+  pontos: 'M5 12h.01M12 12h.01M19 12h.01', pega: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  pausa: 'M9 6v12M15 6v12', toca: 'M8 5.500v13l10-6.500z', sobe: 'M12 15V4M7.500 8.500 12 4l4.500 4.500M5 13v7h14v-7', desce: 'M12 4v11M7.500 10.500 12 15l4.500-4.500M5 17v3h14v-3',
+  cadeado: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', instala: 'M7 3h10v18H7zM12 7v6M9.500 10.800 12 13.300l2.500-2.500M10.500 18h3', grafico: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
+};
+export const Ico = ({ n, t = 24, cheio }) => html`<svg class="ico" width=${t} height=${t} viewBox="0 0 24 24" aria-hidden="true" fill=${cheio ? 'currentColor' : 'none'} stroke="currentColor" stroke-width=${n === 'pontos' || n === 'pega' ? 3 : 2} stroke-linecap="round" stroke-linejoin="round"><path d=${TRACOS[n]} fill-opacity=".18"/></svg>`;
+
+/* ---------- desenhos dos exercícios ---------- */
+/** Miniatura: o arquivo é uma máscara, a cor vem do tema */
+export function Mini({ id, classe = '' }) {
+  const e = acha(id), u = `url(desenhos/mini/${id}.webp)`;
+  if (!e.semDesenho) return html`<i class=${'mini ' + classe} style=${`-webkit-mask-image:${u};mask-image:${u}`}></i>`;
+  return E.fotos.has(id) ? html`<${Foto} id=${id} mini classe=${'mini-foto ' + classe}/>` : html`<span class=${'mini-sem ' + classe}><${Ico} n="camera" t=${22}/></span>`;
+}
+const svgs = new Map();
+const pegaSVG = id => {
+  if (!svgs.has(id)) svgs.set(id, fetch(`desenhos/${id}.svg`).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).catch(e => { svgs.delete(id); throw e; }));
+  return svgs.get(id);
+};
+const Cantos = () => html`${[0, 90, 180, 270].map(g => html`<svg key=${g} class=${'canto c' + g} viewBox="0 0 22 22" aria-hidden="true"><path d="M2 2c8 .6 12.600 4.600 13.600 12.400C7.800 13.600 2.800 9.600 2 2ZM7 1.600c4.200-1.200 9-.4 12.600 2.600-4.600 1.600-9.200.8-12.600-2.600ZM1.600 7c-1.200 4.200-.4 9 2.600 12.600C5.800 15 5 10.400 1.600 7Z"/></svg>`)}`;
+/** Boneco em dois quadros (começo e fim do movimento). Toque pausa. */
+export function Boneco({ id, cantos = true }) {
+  const e = acha(id), [svg, poe] = useState(null), [erro, deuErro] = useState(false), [parado, para] = useState(false);
+  useEffect(() => { let vivo = true; poe(null); deuErro(false); para(false); if (!e.semDesenho) pegaSVG(id).then(t => vivo && poe(t), () => vivo && deuErro(true)); return () => { vivo = false; }; }, [id]);
+  if (e.semDesenho) return html`<div class="boneco sem">${cantos && html`<${Cantos}/>`}<p>Este ainda não tem boneco. Tire a foto da máquina para lembrar qual é.</p></div>`;
+  const anda = e.quadros > 1;
+  return html`<div class=${`boneco ${anda ? 'anda' : ''} ${parado ? 'parado' : ''}`}>
+    ${cantos && html`<${Cantos}/>`}
+    ${erro ? html`<${Mini} id=${id} classe="grande"/>` : html`<div class="quadros" role="img" aria-label=${`Boneco fazendo ${e.nome}`} dangerouslySetInnerHTML=${{ __html: svg ?? '' }}></div>`}
+    ${anda && !erro && html`<button class="pausa" type="button" aria-pressed=${parado} aria-label=${parado ? 'Continuar a animação' : 'Pausar a animação'} onClick=${() => para(!parado)}><${Ico} n=${parado ? 'toca' : 'pausa'} t=${18}/></button>`}
+  </div>`;
+}
+
+/* ---------- foto da máquina ---------- */
+export function Foto({ id, mini, classe = '' }) {
+  const [u, poe] = useState(null), v = E.fotos.get(id);
+  useEffect(() => { let vivo = true; urlFoto(id, mini).then(x => vivo && poe(x)); return () => { vivo = false; }; }, [id, mini, v]);
+  return u ? html`<img class=${'foto ' + classe} src=${u} alt=${`Foto da máquina: ${acha(id).nome}`} decoding="async"/>` : html`<span class=${'foto ' + classe}></span>`;
+}
+const recebe = (id, depois) => async ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f && await poeFoto(id, f)) depois?.(); };
+/** Espaço da foto: vazio abre a câmera, com foto abre grande */
+export function EspacoFoto({ id, classe = '' }) {
+  const e = acha(id);
+  if (E.fotos.has(id)) return html`<button type="button" class=${'espaco-foto ' + classe} aria-label=${`Ver foto da máquina: ${e.nome}`} onClick=${() => abreFolha(FolhaFoto, { id })}><${Foto} id=${id}/></button>`;
+  return html`<div class=${'espaco-foto vazio ' + classe}>
+    <label class="tirar"><${Ico} n="camera" t=${28}/><span>Tirar foto da máquina</span><input type="file" accept="image/*" capture="environment" onChange=${recebe(id)}/></label>
+    <label class="galeria">Usar da galeria<input type="file" accept="image/*" onChange=${recebe(id)}/></label>
+  </div>`;
+}
+function FolhaFoto({ id }) {
+  const e = acha(id);
+  return html`<${Folha} titulo=${e.nome}>
+    <${Foto} id=${id} classe="cheia"/>
+    <div class="linha-bt">
+      <label class="bt linha"><${Ico} n="camera"/>Tirar outra<input type="file" accept="image/*" capture="environment" onChange=${recebe(id)}/></label>
+      <label class="bt linha"><${Ico} n="galeria"/>Da galeria<input type="file" accept="image/*" onChange=${recebe(id)}/></label>
+    </div>
+    <button type="button" class="bt perigo" onClick=${async () => { fechaFolha(); await tiraFoto(id); }}><${Ico} n="lixo"/>Apagar foto</button>
+  </${Folha}>`;
+}
+
+/* ---------- janelas ---------- */
+export function Folha({ titulo, alta, children, pe, classe = '' }) {
+  const r = useRef();
+  useLayoutEffect(() => { const d = r.current; if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); } return () => { if (d.open) d.close?.(); }; }, []);
+  return html`<dialog ref=${r} class=${`folha ${alta ? 'alta' : ''} ${classe}`} aria-label=${titulo} onCancel=${ev => { if (ev.target === r.current) { ev.preventDefault(); fechaFolha(); } }} onClose=${ev => { if (ev.target === r.current) fechaFolha(); }} onClick=${ev => { if (ev.target === r.current) fechaFolha(); }}>
+    <div class="folha-dentro">
+      <header><h2 tabindex="-1" autofocus>${titulo}</h2><button type="button" class="so-ico" aria-label="Fechar" onClick=${() => fechaFolha()}><${Ico} n="x"/></button></header>
+      <div class="folha-corpo">${children}</div>
+      ${pe && html`<footer>${pe}</footer>`}
+    </div>
+  </dialog>`;
+}
+export function Confirma({ titulo, texto, sim, perigo }) {
+  return html`<${Folha} titulo=${titulo}><p>${texto}</p><button type="button" class=${'bt ' + (perigo ? 'perigo-cheio' : 'gas')} onClick=${() => fechaFolha(true)}>${sim}</button><button type="button" class="bt linha" onClick=${() => fechaFolha()}>Cancelar</button></${Folha}>`;
+}
+export const confirma = p => abreFolha(Confirma, p);
+
+/* ---------- controle de − valor + ---------- */
+/** No iPhone, tocar num botão não tira o foco do campo: por isso o valor vale a cada tecla.
+    noFim = só vale quando sai do campo ou a janela fecha (faixas em que um número mexe no outro). */
+export function Passo({ rotulo, valor, passo = 1, min = 0, max = 999, un = '', vazio = '–', noFim, aoMudar }) {
+  const [txt, poe] = useState(null), vivo = useRef({}), dedo = useRef({});
+  Object.assign(vivo.current, { valor, aoMudar, passo, txt });
+  const cabe = n => Math.min(max, Math.max(min, n));
+  const anda = s => { const { valor: v, passo: p } = vivo.current, d = typeof p === 'function' ? p(v, s) : p; poe(null); vivo.current.aoMudar(cabe(+((v ?? (s > 0 ? min : min + d)) + s * d).toFixed(2))); };
+  const manda = t => { const n = num(t); if (t.trim() === '') vivo.current.aoMudar(min > 0 ? vivo.current.antes : null); else if (n != null) vivo.current.aoMudar(cabe(n)); };
+  const solta = () => { clearTimeout(dedo.current.t); clearInterval(dedo.current.r); };
+  useEffect(() => () => { solta(); if (noFim && vivo.current.txt != null) manda(vivo.current.txt); }, []);
+  const segura = s => ev => { if (ev.button) return; solta(); dedo.current = { t: setTimeout(() => { dedo.current.correu = true; dedo.current.r = setInterval(() => anda(s), 90); }, 450) }; };
+  const clica = s => () => { if (!dedo.current.correu) anda(s); dedo.current.correu = false; }; // segurou: já andou, soltar não soma mais um
+  const bt = (s, nome) => html`<button type="button" aria-label=${`${nome} ${rotulo}`} onPointerdown=${segura(s)} onPointerup=${solta} onPointerleave=${solta} onPointercancel=${solta} onContextmenu=${ev => ev.preventDefault()} onClick=${clica(s)}><${Ico} n=${s > 0 ? 'mais' : 'menos'}/></button>`;
+  return html`<div class="passo" role="group" aria-label=${rotulo}>${bt(-1, 'Diminuir')}
+    <label><input inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label=${rotulo} size="4" placeholder=${vazio} value=${txt ?? mostra(valor)}
+      onFocus=${ev => { const i = ev.target; vivo.current.antes = valor; setTimeout(() => i.setSelectionRange(0, 99), 0); }}
+      onInput=${ev => { poe(ev.target.value); if (!noFim) manda(ev.target.value); }}
+      onBlur=${() => { if (noFim && txt !== null) manda(txt); poe(null); }} onKeydown=${ev => { if (ev.key === 'Enter') ev.target.blur(); }}/><span>${un}</span></label>
+    ${bt(1, 'Aumentar')}</div>`;
+}
+export const Opcoes = ({ rotulo, opcoes, valor, aoMudar }) => html`<div class="opcoes" role="group" aria-label=${rotulo}>${opcoes.map(([v, t]) => html`<button key=${v} type="button" aria-pressed=${v === valor} onClick=${() => aoMudar(v)}>${t}</button>`)}</div>`;
+export const Chave = ({ rotulo, nota, ligado, aoMudar }) => html`<label class="chave"><span><b>${rotulo}</b>${nota && html`<small>${nota}</small>`}</span><input type="checkbox" role="switch" checked=${ligado} onChange=${ev => aoMudar(ev.target.checked)}/><i aria-hidden="true"></i></label>`;
+
+/* ---------- instalação de gás ---------- */
+/** Registro: alavanca atravessada = fechado, alinhada ao cano = aberto */
+export const Registro = ({ aberto }) => html`<svg class=${'registro ' + (aberto ? 'aberto' : '')} viewBox="0 0 56 96" width="56" height="96" aria-hidden="true">
+  <g class="metal"><path d="M12 16h32v13H12zM12 67h32v13H12z"/><path d="M20 16v13M28 16v13M36 16v13M20 67v13M28 67v13M36 67v13" class="fino"/><rect x="8" y="29" width="40" height="38" rx="9"/></g>
+  <g class="alavanca"><path d="M28 39.500h22c5 0 7 1.500 11 1.500h32a7 7 0 0 1 0 14H61c-4 0-6 1.500-11 1.500H28a8.500 8.500 0 0 1 0-17Z"/><circle cx="92" cy="48" r="2.600" class="furo"/><circle cx="28" cy="48" r="6.500" class="porca"/><path d="M24.500 48h7" class="fino"/></g>
+</svg>`;
+/** Boca do fogão vista de cima: apagada, com parte das séries feitas, ou acesa */
+export const Boca = ({ parte = 0, acesa, agora }) => html`<svg class=${`boca ${acesa ? 'acesa' : ''} ${agora ? 'agora' : ''}`} viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+  ${acesa && html`<g class="fogo">${Array.from({ length: 12 }, (_, i) => html`<path key=${i} transform=${`rotate(${i * 30} 24 24)`} d="M24 1.500c2.600 3.200 3.900 5.600 3.900 8.400a3.900 3.900 0 0 1-7.800 0c0-2.800 1.300-5.200 3.900-8.400Z"/>`)}</g>`}
+  <circle class="base" cx="24" cy="24" r="14"/>
+  ${!acesa && parte > 0 && html`<circle class="parte" cx="24" cy="24" r="14" stroke-dasharray=${`${(parte * 87.96).toFixed(1)} 90`} transform="rotate(-90 24 24)"/>`}
+  <circle class="furos" cx="24" cy="24" r="8.500" stroke-dasharray="0 4.450"/>
+  <circle class="miolo" cx="24" cy="24" r="4"/>
+</svg>`;
+export const Chama = ({ t = 24 }) => html`<svg class="chama" width=${t} height=${t} viewBox="0 0 24 24" aria-hidden="true"><path class="fora" d="M12 1.500c1 4.400 7 7 7 13.200a7 7 0 0 1-14 0c0-2.900 1.300-4.900 2.900-6.600.3 1.700 1 2.700 2 3.300C9.700 7.600 10.300 4.300 12 1.500Z"/><path class="dentro" d="M12 12.200c.7 2 2.900 3 2.900 5.300a2.900 2.900 0 0 1-5.800 0c0-2.300 2.200-3.300 2.900-5.300Z"/></svg>`;
+/** Manômetro: ponteiro vai de 0 até a meta */
+export function Manometro({ n, meta, t = 84 }) {
+  const ang = k => -130 + 260 * Math.min(1, k / meta), pol = (r, a) => [50 + r * Math.sin(a * Math.PI / 180), 50 - r * Math.cos(a * Math.PI / 180)].map(x => x.toFixed(1)).join(' ');
+  return html`<svg class=${'manometro ' + (n >= meta ? 'cheio' : '')} viewBox="0 0 100 100" width=${t} height=${t} role="img" aria-label=${`${n} de ${meta} treinos nesta semana`}>
+    <circle class="caixa" cx="50" cy="50" r="47"/>
+    <path class="escala" d=${`M${pol(37, -130)}A37 37 0 1 1 ${pol(37, 130)}`}/>
+    ${n > 0 && html`<path class="carga" d=${`M${pol(37, -130)}A37 37 0 ${ang(n) > 50 ? 1 : 0} 1 ${pol(37, ang(n))}`}/>`}
+    ${Array.from({ length: meta + 1 }, (_, k) => html`<path key=${k} class="risco" d=${`M${pol(41, ang(k))}L${pol(31, ang(k))}`}/>`)}
+    <text x="50" y="82" text-anchor="middle">${n}/${meta}</text>
+    <g class="agulha" style=${`transform:rotate(${ang(n)}deg)`}><path d="M50 18 53.400 54h-6.800Z"/></g><circle class="eixo" cx="50" cy="50" r="5.500"/>
+  </svg>`;
+}
+
+/* ---------- ladrilhos do mural: um desenho por mês, bonito sozinho e contínuo com os vizinhos ---------- */
+const roda = (d, n = 4) => Array.from({ length: n }, (_, k) => html`<path key=${k} d=${d} transform=${`rotate(${k * 360 / n} 20 20)`}/>`);
+const cantos = r => roda(`M0 0H${r}A${r} ${r} 0 0 1 0 ${r}Z`);
+const MOTIVOS = [
+  () => html`${roda('M20 20C10.500 18 4 11 3.500 3.500 11 4 18 10.500 20 20Z')}${roda('M20 1.500l3.500 5.500-3.500 5.500-3.500-5.500Z')}`,
+  () => html`<path fill-rule="evenodd" d="M20 7a13 13 0 1 0 0 26 13 13 0 0 0 0-26Zm0 5.500a7.500 7.500 0 1 1 0 15 7.500 7.500 0 0 1 0-15Z"/><circle cx="20" cy="20" r="3.500"/>${roda('M0 11A11 11 0 0 0 11 0H6A6 6 0 0 1 0 6Z')}`,
+  () => html`${roda('M20 20V3.500L30 10Z')}${cantos(6.500)}`,
+  () => html`<path fill-rule="evenodd" d="M20 4l5 7 8.500-1.500L32 18l7 2-7 2 1.500 8.500L25 29l-5 7-5-7-8.500 1.500L8 22l-7-2 7-2-1.500-8.500L15 11Zm0 9.500a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13Z"/><circle cx="20" cy="20" r="2.800"/>`,
+  () => html`${roda('M20 18.500C14.500 15 14 8 20 2c6 6 5.500 13 0 16.500Z')}${roda('M0 0c6 1 9.500 4.500 10.500 10.500C4.500 9.500 1 6 0 0Z')}`,
+  () => html`<path fill-rule="evenodd" d="M20 3 37 20 20 37 3 20Zm0 7L10 20l10 10 10-10Z"/><path d="M20 15l5 5-5 5-5-5Z"/>${roda('M0 0H9L0 9Z')}`,
+];
+export const Ladrilho = ({ mes, ouro }) => html`<svg class=${`ladrilho ${mes > 5 ? 'claro' : ''} ${ouro ? 'ouro' : ''}`} viewBox="0 0 40 40" aria-hidden="true">${MOTIVOS[mes % 6]()}</svg>`;
