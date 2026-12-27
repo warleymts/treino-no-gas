@@ -115,7 +115,7 @@ export function InstalaIphone() {
   return html`<ol class="passos">
     <li>No Safari, toque em <b>Compartilhar</b> <span class="tecla"><${Ico} n="sobe" t=${20}/></span>. Se não achar, toque antes em <span class="tecla"><${Ico} n="pontos" t=${20}/></span>.</li>
     <li>Escolha <b>Adicionar à Tela de Início</b> <span class="tecla"><${Ico} n="mais" t=${20}/></span>. Pode estar em “Ver mais”.</li>
-    <li>Toque em <b>Adicionar</b> e abra o <b>No Gás</b> pelo ícone.</li>
+    <li>Deixe ligado <b>Abrir como app web</b> e toque em <b>Adicionar</b>. Depois, abra o <b>No Gás</b> pelo ícone.</li>
   </ol>`;
 }
 function Comeco() {

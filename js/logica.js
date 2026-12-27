@@ -197,13 +197,14 @@ export function sequencia(ss, meta, hoje) {
   for (k = somaDias(k, -7); (cont.get(k) ?? 0) >= meta; k = somaDias(k, -7)) n++;
   return n;
 }
-/** Quantas semanas do ano bateram a meta (a semana conta no ano da sua quinta-feira) */
-export function semanasNaMeta(ss, meta, ano) {
-  if (!meta) return 0;
-  const cont = new Map();
-  for (const d of diasTreinados(ss)) { const k = segundaDe(d); if (somaDias(k, 3).startsWith(ano + '-')) cont.set(k, (cont.get(k) ?? 0) + 1); }
-  return [...cont.values()].filter(n => n >= meta).length;
+/** Dias em que a meta da semana foi batida: no máximo um azulejo amarelo por linha do mural */
+export function diasDeMeta(ss, meta) {
+  const cont = new Map(), r = new Set();
+  for (const d of [...diasTreinados(ss)].sort()) { const k = segundaDe(d), n = (cont.get(k) ?? 0) + 1; cont.set(k, n); if (n === meta) r.add(d); }
+  return r;
 }
+/** Quantas semanas do ano bateram a meta (a semana conta no ano da sua quinta-feira) */
+export const semanasNaMeta = (ss, meta, ano) => [...diasDeMeta(ss, meta)].filter(d => somaDias(segundaDe(d), 3).startsWith(ano + '-')).length;
 export function porSemana(ss, hoje, n = 12) {
   const d = diasTreinados(ss), r = [];
   for (let i = n - 1; i >= 0; i--) {

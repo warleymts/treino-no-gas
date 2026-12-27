@@ -6,7 +6,7 @@ Check-in e ficha de treino no celular. O check-in abre o gás e libera a ficha d
 
 1. Abra `https://SEU-USUARIO.github.io/treino-no-gas/` no **Safari**.
 2. Toque em **Compartilhar**. Se não achar, toque antes em **•••**.
-3. Escolha **Adicionar à Tela de Início** e toque em **Adicionar**.
+3. Escolha **Adicionar à Tela de Início**, deixe **Abrir como app web** ligado e toque em **Adicionar**.
 4. Abra o **No Gás** pelo ícone, com internet na primeira vez, e deixe aberto até **Ajustes** mostrar “Pronto” em **Sem internet**.
 
 Instale **antes** de montar a ficha: no iPhone, o app instalado guarda os dados separado do Safari.

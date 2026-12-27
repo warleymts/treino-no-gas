@@ -8,15 +8,21 @@ const { E } = A;
 
 export function Ajustes() {
   const [ocupado, ocupar] = useState(''), [erro, deuErro] = useState('');
+  const [pronta, poePronta] = useState(null);
   const exporta = async () => {
     ocupar('Montando a cópia'); deuErro('');
-    try {
-      const f = await A.montaBackup();
-      if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); A.ajusta('copia', Date.now()); ocupar(''); return; } catch (e) { if (e.name === 'AbortError') { ocupar(''); return; } } }
-      const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 3e4);
-      A.ajusta('copia', Date.now()); A.avisa('Cópia salva nos downloads');
-    } catch (e) { console.error(e); deuErro('Não consegui montar a cópia. Tente de novo.'); }
-    ocupar('');
+    let f = null; try { f = await A.montaBackup(); } catch (e) { console.error(e); deuErro('Não consegui montar a cópia. Tente de novo.'); }
+    ocupar(''); if (f) await entrega(f);
+  };
+  const entrega = async f => {
+    if (navigator.canShare?.({ files: [f] })) {
+      try { await navigator.share({ files: [f] }); poePronta(null); A.ajusta('copia', Date.now()); return; } catch (e) {
+        if (e.name === 'AbortError') return; // fechou a janela de compartilhar
+        if (e.name === 'NotAllowedError' && !pronta) return poePronta(f); // montar demorou e o iPhone exige um toque novo
+      }
+    }
+    const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 3e4);
+    poePronta(null); A.ajusta('copia', Date.now()); A.avisa('Cópia salva nos downloads');
   };
   const importa = async ev => {
     const arq = ev.target.files[0]; ev.target.value = ''; if (!arq) return;
@@ -42,6 +48,7 @@ export function Ajustes() {
     <div class="placa"><h2>Aparência</h2><${Opcoes} rotulo="Aparência" opcoes=${[['auto', 'Igual ao celular'], ['claro', 'Clara'], ['escuro', 'Escura']]} valor=${E.ajustes.tema} aoMudar=${v => { A.ajusta('tema', v); aplicaTema(); }}/></div>
     <div class="placa"><h2>Cópia de segurança</h2><p>Seus dados ficam só neste aparelho. Guarde uma cópia de vez em quando, com a ficha, os treinos e as fotos.</p>
       ${!E.guarda && html`<p class="erro">Este navegador não está guardando os dados. Eles somem quando você fechar.</p>`}
+      ${pronta && html`<p>A cópia está pronta. Toque para escolher onde guardar.</p><button type="button" class="bt gas" onClick=${() => entrega(pronta)}><${Ico} n="sobe"/>Salvar a cópia</button>`}
       <div class="linha-bt"><button type="button" class="bt linha" disabled=${!!ocupado} onClick=${exporta}><${Ico} n="sobe"/>Guardar cópia</button><label class="bt linha"><${Ico} n="desce"/>Restaurar<input type="file" accept="application/json,.json" onChange=${importa}/></label></div>
       ${ocupado && html`<p class="nota" role="status">${ocupado}…</p>`}${erro && html`<p class="erro" role="alert">${erro}</p>`}</div>
     ${n != null && html`<div class="placa"><h2>Sem internet</h2><p>${n >= DESENHOS.length ? 'Pronto: o app e todos os bonecos já estão no celular.' : `Guardando os bonecos no celular: ${Math.round(n / DESENHOS.length * 100)}%. Deixe o app aberto com internet até terminar.`}</p></div>`}

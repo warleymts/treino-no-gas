@@ -102,6 +102,13 @@ test('resumo junta séries com a mesma carga', () => {
   assert.equal(L.resumoSeries([serie(null, 12)], POR_ID.get('flexao')), '12 rep.');
 });
 
+test('um dia amarelo por semana: o que bate a meta', () => {
+  const ss = ['2027-01-04', '2027-01-06', '2027-01-06', '2027-01-08', '2027-01-09', '2027-01-11', '2027-01-13'].map((dia, i) => ({ id: String(i), dia }));
+  assert.deepEqual([...L.diasDeMeta(ss, 3)], ['2027-01-08']);
+  assert.deepEqual([...L.diasDeMeta(ss, 2)], ['2027-01-06', '2027-01-13']);
+  assert.deepEqual([...L.diasDeMeta(ss, 0)], []);
+});
+
 test('recorde precisa de histórico e de carga maior', () => {
   const a = sessao('a', '2027-01-04', [item('hack', [serie(40, 12)])]);
   const b = sessao('b', '2027-01-06', [item('hack', [serie(45, 8)]), item('leg-press', [serie(200, 8)])]);
