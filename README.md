@@ -41,7 +41,7 @@ npm test      # confere as regras e os arquivos (Node 22 ou mais novo)
 | `js/logica.js` | regras: datas, sugestão de carga, recordes, meta |
 | `js/estado.js`, `js/db.js` | estado do app e gravação no aparelho (IndexedDB) |
 | `js/telas/` | uma tela por arquivo |
-| `sw.js` | funcionamento sem internet; arquivo novo precisa entrar na lista `ARQUIVOS` |
+| `sw.js`, `arquivos.json` | funcionamento sem internet; arquivo novo precisa entrar na lista `arquivos.json`, e desenho alterado precisa mudar de nome |
 
 ## Créditos
 

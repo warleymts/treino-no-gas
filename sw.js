@@ -1,12 +1,7 @@
 // Funciona sem internet. O app abre sempre do cache e confere em segundo plano se há versão nova:
 // se qualquer arquivo mudou, troca todos juntos e avisa. Não há número de versão para lembrar de subir.
+// A lista fica em arquivos.json, e não aqui, para o app já instalado baixar também os arquivos que forem criados depois.
 const APP = 'app', DESENHOS = 'desenhos';
-const ARQUIVOS = [
-  './', 'app.css', 'manifest.webmanifest', 'fontes/gabarito.woff2', 'icones/icone.svg', 'icones/apple-180.png',
-  'js/inicio.js', 'js/app.js', 'js/aparelho.js', 'js/db.js', 'js/estado.js', 'js/graficos.js', 'js/logica.js', 'js/nav.js', 'js/pecas.js',
-  'js/dados/exercicios.js', 'js/dados/modelos.js', 'js/vendor/preact-htm.js',
-  'js/telas/ajustes.js', 'js/telas/escolher.js', 'js/telas/ficha.js', 'js/telas/hoje.js', 'js/telas/maquinas.js', 'js/telas/painel.js', 'js/telas/treino.js',
-];
 const url = u => new URL(u, self.registration.scope).href;
 
 /** Com muitos pedidos juntos, o GitHub às vezes responde 503 ou 429: espera um pouco e tenta de novo */
@@ -21,11 +16,9 @@ async function busca(u, opcoes) {
 /** Baixa tudo e só então troca. Devolve true se algo mudou. */
 async function atualiza() {
   const c = await caches.open(APP);
-  const novos = await Promise.all(ARQUIVOS.map(async u => {
-    const r = await busca(url(u), { cache: 'no-cache' });
-    if (!r.ok) throw new Error(`${r.status} ${u}`);
-    return { u, tipo: r.headers.get('content-type') ?? '', corpo: await r.arrayBuffer() };
-  }));
+  const baixa = async u => { const r = await busca(url(u), { cache: 'no-cache' }); if (!r.ok) throw new Error(`${r.status} ${u}`); return r; };
+  const lista = await (await baixa('arquivos.json')).json();
+  const novos = await Promise.all(lista.map(async u => { const r = await baixa(u); return { u, tipo: r.headers.get('content-type') ?? '', corpo: await r.arrayBuffer() }; }));
   const igual = await Promise.all(novos.map(async n => {
     const v = await c.match(url(n.u)); if (!v) return false;
     const a = new Uint8Array(await v.arrayBuffer()), b = new Uint8Array(n.corpo);

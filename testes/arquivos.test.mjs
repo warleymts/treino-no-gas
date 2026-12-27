@@ -8,11 +8,11 @@ import { MODELOS } from '../js/dados/modelos.js';
 const raiz = new URL('../', import.meta.url), le = f => readFileSync(new URL(f, raiz), 'utf8'), tem = f => existsSync(new URL(f, raiz));
 const pasta = (d, fim) => readdirSync(new URL(d, raiz), { recursive: true }).map(f => `${d}/${f}`.replaceAll('\\', '/')).filter(f => f.endsWith(fim));
 
-test('sem internet: a lista do sw.js tem tudo que o app usa', () => {
-  const lista = [...le('sw.js').match(/const ARQUIVOS = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+test('sem internet: arquivos.json tem tudo que o app usa', () => {
+  const lista = JSON.parse(le('arquivos.json'));
   assert.equal(new Set(lista).size, lista.length, 'arquivo repetido');
   for (const f of lista) assert.ok(f === './' || tem(f), `não existe: ${f}`);
-  for (const f of ['./', 'app.css', 'manifest.webmanifest', ...pasta('js', '.js'), ...pasta('fontes', '.woff2')]) assert.ok(lista.includes(f), `falta no sw.js: ${f}`);
+  for (const f of ['./', 'app.css', 'manifest.webmanifest', ...pasta('js', '.js'), ...pasta('fontes', '.woff2')]) assert.ok(lista.includes(f), `falta em arquivos.json: ${f}`);
 });
 
 test('cada exercício com boneco tem desenho e miniatura, sem sobras', () => {
