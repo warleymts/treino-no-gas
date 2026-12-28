@@ -36,6 +36,23 @@ export function avisa(texto, acao) {
   muda();
 }
 export const fechaAviso = () => { clearTimeout(sumir); E.aviso = null; muda(); };
+export function marcaVersaoNova() {
+  if (E.versaoNova) return;
+  E.versaoNova = true;
+  muda();
+  avisa('Tem versão nova do No Gás!', { nome: 'Atualizar', faz: () => location.reload() });
+}
+export async function checaAtualizacao(forca = false) {
+  if (!('serviceWorker' in navigator)) return false;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return false;
+    await reg.update().catch(() => {});
+    const alvo = reg.active || navigator.serviceWorker.controller;
+    alvo?.postMessage({ tipo: 'conferir', forca });
+    return true;
+  } catch { return false; }
+}
 const falhou = e => { console.error(e); avisa(e?.name === 'QuotaExceededError' ? 'O celular está sem espaço: isso não foi salvo.' : 'Não consegui salvar. Tente de novo.'); };
 
 /* ---------- perfil editável (nome e foto) ---------- */

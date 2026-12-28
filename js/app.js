@@ -1,5 +1,5 @@
 import { html, render, useState, useLayoutEffect } from './vendor/preact-htm.js';
-import { E, assina, carrega, iniciaConta, viraDia, sessaoDeHoje, fechaAviso, avisa, nomePerfil, fotoPerfil, defineConvitePendente } from './estado.js';
+import { E, assina, carrega, iniciaConta, viraDia, sessaoDeHoje, fechaAviso, avisa, nomePerfil, fotoPerfil, defineConvitePendente, marcaVersaoNova, checaAtualizacao } from './estado.js';
 import { rota, folhas, ligaNav, abreFolha, trocaRota } from './nav.js';
 import { aplicaTema, telaAcesa, destravaSom, somUi, android, DESENHOS } from './aparelho.js';
 import { Ico, Chama, Avatar, FolhaConta, FolhaCompartilhar } from './pecas.js';
@@ -40,6 +40,10 @@ function App() {
         <a class="so-ico" href="#ajustes" aria-label="Ajustes"><${Ico} n="ajustes"/></a>
       </div>
     </header>`}
+    ${E.versaoNova && html`<div class="faixa-atualiza" role="status">
+      <span>Tem versão nova do No Gás disponível</span>
+      <button type="button" class="bt gas" onClick=${() => location.reload()}>Atualizar agora</button>
+    </div>`}
     ${!E.guarda && raiz && html`<p class="faixa-aviso" role="alert">Este navegador não está guardando os dados. Eles somem quando você fechar.</p>`}
     <main><${Tela} arg=${r.arg}/></main>
     ${nome !== 'treino' && html`<div class="rodape"><${Descanso}/><nav class="abas" aria-label="Principal">${ABAS.map(([id, t]) => { const aqui = id === nome || (id === 'maquinas' && nome === 'maquina') || (id === 'painel' && nome === 'peso'); return html`<a key=${id} href=${'#' + id} aria-current=${aqui ? 'page' : undefined}><${Ico} n=${id} t=${24}/><span>${t}</span></a>`; })}</nav></div>`}
@@ -73,16 +77,23 @@ function encerraDespertar() {
 /* funciona sem internet: guarda o app e, com calma, todos os desenhos */
 async function semInternet() {
   if (!('serviceWorker' in navigator) || !isSecureContext || window.top !== window) return;
+  const jaTinhaControlador = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (jaTinhaControlador) marcaVersaoNova();
+  });
   try {
-    await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
     const reg = await navigator.serviceWorker.ready;
     const guarda = () => reg.active?.postMessage({ guarda: DESENHOS });
     setTimeout(guarda, 3000); addEventListener('online', guarda);
+    setTimeout(() => checaAtualizacao(false), 2000);
+    addEventListener('online', () => checaAtualizacao(false));
+    addEventListener('pageshow', ev => { if (ev.persisted) checaAtualizacao(false); });
   } catch (e) { console.warn('Sem modo offline:', e); }
 }
 
 navigator.serviceWorker?.addEventListener('message', ev => {
-  if (ev.data === 'versao-nova') avisa('Tem versão nova do app', { nome: 'Atualizar', faz: () => location.reload() });
+  if (ev.data === 'versao-nova') marcaVersaoNova();
   if (ev.data?.tipo === 'abre-rota' && typeof ev.data.url === 'string') {
     const limpa = ev.data.url.replace(/^.*#/, '').split('?')[0] || 'hoje';
     trocaRota(limpa);
@@ -98,8 +109,14 @@ document.addEventListener('click', ev => {
   if (el.closest('nav.abas') || el.classList.contains('so-ico')) somUi('aba', { generico: true });
   else somUi('clique', { generico: true });
 }, { passive: true });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && E.pronto) viraDia(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && E.pronto) {
+    viraDia();
+    checaAtualizacao(false);
+  }
+});
 setInterval(() => { if (document.visibilityState === 'visible' && E.pronto) viraDia(); }, 60000);
+setInterval(() => { if (document.visibilityState === 'visible' && E.pronto) checaAtualizacao(false); }, 180000);
 
 function processaUrlEntrada(search = '', hash = '', { abreFolhaPeso = true } = {}) {
   const kgUrl = lePesoDaUrl(search, hash);

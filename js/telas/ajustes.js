@@ -167,7 +167,9 @@ export function Ajustes() {
       ${pronta && html`<p>A cópia está pronta. Toque para escolher onde guardar.</p><button type="button" class="bt gas" onClick=${() => entrega(pronta)}><${Ico} n="sobe"/>Salvar a cópia</button>`}
       <div class="linha-bt"><button type="button" class="bt linha" disabled=${!!ocupado} onClick=${exporta}><${Ico} n="sobe"/>Guardar cópia</button><label class="bt linha"><${Ico} n="desce"/>Restaurar<input type="file" accept="application/json,.json" onChange=${importa}/></label></div>
       ${ocupado && html`<p class="nota" role="status">${ocupado}…</p>`}${erro && html`<p class="erro" role="alert">${erro}</p>`}</div>
-    ${n != null && html`<div class="placa"><h2>Sem internet</h2><p>${n >= DESENHOS.length ? 'Pronto: o app e todos os bonecos já estão no celular.' : `Guardando os bonecos no celular: ${Math.round(n / DESENHOS.length * 100)}%. Deixe o app aberto com internet até terminar.`}</p></div>`}
+    ${n != null && html`<div class="placa"><h2>Sem internet e atualizações</h2><p>${n >= DESENHOS.length ? 'Pronto: o app e todos os bonecos já estão no celular.' : `Guardando os bonecos no celular: ${Math.round(n / DESENHOS.length * 100)}%. Deixe o app aberto com internet até terminar.`}</p>
+      <button type="button" class="bt linha compacto" style="margin-top:10px" onClick=${async () => { somUi('clique'); const ok = await A.checaAtualizacao(true); if (!E.versaoNova) A.avisa(ok ? 'Conferindo se há atualização…' : 'Você já está na versão mais recente.'); }}><${Ico} n="troca" t=${18}/>Procurar atualização agora</button>
+    </div>`}
     ${!instalado() && (iphone || convite) && html`<div class="placa"><h2>Instalar</h2>${iphone ? html`<${InstalaIphone}/>` : html`<button type="button" class="bt linha" onClick=${instala}><${Ico} n="instala"/>Instalar no celular</button>`}</div>`}
     <div class="placa"><button type="button" class="bt texto" onClick=${() => abreFolha(Creditos)}>Créditos dos desenhos e da fonte</button><button type="button" class="bt perigo" onClick=${zera}><${Ico} n="lixo"/>Apagar tudo deste aparelho</button></div>
   </section>`;

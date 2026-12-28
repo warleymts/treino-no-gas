@@ -544,6 +544,8 @@ input::placeholder { color: var(--fraco); opacity: .85; }
 .dia-pill { min-height: 44px; padding: 0; border-radius: 6px; border: 2px solid var(--borda); background: var(--parede); color: var(--fraco); font-weight: 700; font-size: .8125rem; cursor: pointer; }
 .dia-pill.ativo { background: var(--gas); border-color: var(--gas-sombra); color: var(--escrito); }
 .lembrete-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; margin: 4px 0 6px; border-radius: 999px; background: var(--aviso-fundo); color: var(--aviso-texto); font-size: .8125rem; font-weight: 700; }
+.faixa-atualiza { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; margin-bottom: var(--j); background: var(--traco); color: var(--parede); border-radius: var(--r); font-size: .9rem; font-weight: 700; }
+.faixa-atualiza .bt { width: auto; min-height: 38px; padding: 0 12px; font-size: .875rem; flex: none; }
 
 @media (hover: hover) {
   .bt.gas:hover:not(:disabled) { background: var(--gas-sombra); }

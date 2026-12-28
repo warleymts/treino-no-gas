@@ -29,10 +29,18 @@ async function atualiza() {
   return true;
 }
 let conferiu = 0;
-async function confere() {
-  if (Date.now() - conferiu < 60000) return;
+let mudouNaInstalacao = false;
+async function avisaClientes() {
+  for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage('versao-nova');
+}
+async function confere(forca = false) {
+  if (!forca && Date.now() - conferiu < 15000) return;
   conferiu = Date.now();
-  try { if (await atualiza()) for (const c of await self.clients.matchAll()) c.postMessage('versao-nova'); } catch { conferiu = 0; /* sem internet: segue com o que tem */ }
+  try {
+    if (await atualiza()) await avisaClientes();
+  } catch {
+    conferiu = 0; /* sem internet: segue com o que tem */
+  }
 }
 async function desenho(req) {
   const c = await caches.open(DESENHOS), tem = await c.match(req);
@@ -49,9 +57,16 @@ async function guardaTodos(lista) {
   try { await Promise.all([1, 2, 3, 4, 5, 6].map(baixa)); } catch { fila.length = 0; /* caiu a internet: continua na próxima vez que abrir */ }
 }
 
-self.addEventListener('install', ev => ev.waitUntil(atualiza().then(() => self.skipWaiting())));
-self.addEventListener('activate', ev => ev.waitUntil(self.clients.claim()));
-self.addEventListener('message', ev => { if (Array.isArray(ev.data?.guarda)) ev.waitUntil(guarda(ev.data.guarda)); });
+self.addEventListener('install', ev => ev.waitUntil(
+  atualiza().then(mudou => { mudouNaInstalacao = mudou; return self.skipWaiting(); })
+));
+self.addEventListener('activate', ev => ev.waitUntil(
+  self.clients.claim().then(() => (mudouNaInstalacao ? avisaClientes() : undefined))
+));
+self.addEventListener('message', ev => {
+  if (Array.isArray(ev.data?.guarda)) ev.waitUntil(guarda(ev.data.guarda));
+  if (ev.data?.tipo === 'conferir') ev.waitUntil(confere(Boolean(ev.data.forca)));
+});
 self.addEventListener('fetch', ev => {
   const { request: r } = ev, u = new URL(r.url);
   if (r.method !== 'GET' || !r.url.startsWith(self.registration.scope) || u.pathname.startsWith('/api/')) return;
