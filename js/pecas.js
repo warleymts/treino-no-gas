@@ -1,8 +1,8 @@
 // Peças de tela reaproveitadas: ícones, boneco, foto, registro, manômetros, ladrilho, controles, conta e anilhas.
 import { html, useState, useEffect, useLayoutEffect, useRef } from './vendor/preact-htm.js';
-import { E, ex as acha, urlFoto, poeFoto, tiraFoto, entrarComGoogle, sairDaConta, urlParaAbrir, emIframe } from './estado.js';
+import { E, ex as acha, urlFoto, poeFoto, tiraFoto, entrarComGoogle, sairDaConta, urlParaAbrir, emIframe, avisa } from './estado.js';
 import { abreFolha, fechaFolha } from './nav.js';
-import { mostra, num, calculaAnilhas } from './logica.js';
+import { mostra, num, calculaAnilhas, mensagemCompartilhar } from './logica.js';
 
 /* ---------- ícones (traço de 2 px, como os desenhos) ---------- */
 const TRACOS = {
@@ -143,6 +143,67 @@ export function FolhaConta() {
       <p class="nota">Seus dados atuais deste aparelho são enviados automaticamente no primeiro login.</p>
       <${BotaoGoogle} classe="bt gas grande" aoEntrar=${() => fechaFolha()}/>
     `}
+  </${Folha}>`;
+}
+
+/* ---------- compartilhar aplicativo ---------- */
+function linkDoApp() {
+  try {
+    const u = new URL(window.location.href);
+    u.hash = '';
+    u.search = '';
+    return u.toString();
+  } catch {
+    return 'https://treino-no-gas-ywfp6r2yqq-ue.a.run.app/';
+  }
+}
+
+async function copiaTexto(texto) {
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(texto); return true; } catch { /* fallback abaixo */ }
+  }
+  const ta = document.createElement('textarea');
+  ta.value = texto;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+export function FolhaCompartilhar() {
+  const m = mensagemCompartilhar(linkDoApp());
+  const compartilhar = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: m.titulo, text: m.texto, url: m.url });
+        fechaFolha();
+        return;
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+      }
+    }
+    const ok = await copiaTexto(m.completo);
+    avisa(ok ? 'Mensagem e link copiados!' : 'Não consegui copiar. Copie o texto abaixo.');
+    if (ok) fechaFolha();
+  };
+  const copiar = async () => {
+    const ok = await copiaTexto(m.completo);
+    avisa(ok ? 'Mensagem e link copiados!' : 'Não consegui copiar agora.');
+    if (ok) fechaFolha();
+  };
+  const linkZap = `https://wa.me/?text=${encodeURIComponent(m.completo)}`;
+  return html`<${Folha} titulo="Compartilhar o No Gás">
+    <p class="nota">Envie o aplicativo para amigos já com uma explicação pronta e o link para abrir no celular:</p>
+    <div class="previa-share" aria-label="Prévia da mensagem de compartilhamento">${m.completo}</div>
+    <button type="button" class="bt gas grande" onClick=${compartilhar}><${Ico} n="compartilhar"/>Compartilhar agora</button>
+    <div class="linha-bt">
+      <a class="bt linha compacto" href=${linkZap} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      <button type="button" class="bt linha compacto" onClick=${copiar}><${Ico} n="copia" t=${20}/>Copiar tudo</button>
+    </div>
   </${Folha}>`;
 }
 

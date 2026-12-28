@@ -95,6 +95,8 @@ main::after { content: ''; flex: 1; margin-top: var(--j); background: var(--pare
 .topo, .barra { background: var(--parede); display: flex; align-items: center; justify-content: space-between; padding: env(safe-area-inset-top) 6px 0 12px; min-height: calc(54px + env(safe-area-inset-top)); margin-bottom: var(--j); }
 .marca { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; font-size: 1.25rem; font-weight: 800; text-decoration: none; border-radius: var(--r); }
 .topo-acoes { display: flex; align-items: center; gap: 2px; }
+.topo-acoes .so-ico { width: 44px; height: 44px; }
+.previa-share { white-space: pre-line; padding: 12px 14px; border-radius: 5px; background: var(--aguada); border: 2px solid var(--borda); font-size: .9375rem; line-height: 1.4; color: var(--tinta); user-select: text; -webkit-user-select: text; word-break: break-word; }
 .bt-conta { min-height: 44px; min-width: 44px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: var(--r); background: none; color: var(--link); font-weight: 700; font-size: .9375rem; cursor: pointer; }
 .bt-conta:active { background: var(--aguada); }
 .avatar { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 2px solid var(--traco); display: grid; place-items: center; font-weight: 800; font-size: .875rem; background: var(--aguada); color: var(--traco); flex: none; }

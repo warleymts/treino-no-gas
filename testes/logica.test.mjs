@@ -23,6 +23,13 @@ test('saudação personalizada usa primeiro nome e período do dia', () => {
   assert.equal(L.saudacao('', 9), 'Bom dia');
 });
 
+test('mensagem de compartilhamento explica o app e inclui o link', () => {
+  const m = L.mensagemCompartilhar('https://treino-no-gas-ywfp6r2yqq-ue.a.run.app/');
+  assert.match(m.texto, /No Gás/);
+  assert.match(m.texto, /peso e IMC/i);
+  assert.ok(m.completo.includes('https://treino-no-gas-ywfp6r2yqq-ue.a.run.app/'));
+});
+
 test('grade do mês tem 7 colunas e todos os dias', () => {
   for (let m = 0; m < 12; m++) {
     const g = L.gradeDoMes(2027, m);

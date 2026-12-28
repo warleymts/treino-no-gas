@@ -2,7 +2,7 @@ import { html, render, useState, useLayoutEffect } from './vendor/preact-htm.js'
 import { E, assina, carrega, iniciaConta, viraDia, sessaoDeHoje, fechaAviso, avisa } from './estado.js';
 import { rota, folhas, ligaNav, abreFolha } from './nav.js';
 import { aplicaTema, telaAcesa, destravaSom, DESENHOS } from './aparelho.js';
-import { Ico, Chama, FolhaConta } from './pecas.js';
+import { Ico, Chama, FolhaConta, FolhaCompartilhar } from './pecas.js';
 import { saudacao } from './logica.js';
 import { Hoje } from './telas/hoje.js';
 import { Treino, Descanso } from './telas/treino.js';
@@ -27,6 +27,7 @@ function App() {
     ${raiz && html`<header class="topo">
       <a class="marca" href="#hoje"><${Chama} t=${26}/>No Gás</a>
       <div class="topo-acoes">
+        <button type="button" class="so-ico" aria-label="Compartilhar o No Gás" onClick=${() => abreFolha(FolhaCompartilhar)}><${Ico} n="compartilhar" t=${22}/></button>
         ${E.nuvem.ativo && html`<button type="button" class="bt-conta" aria-label=${u ? `Conta de ${u.nome || u.email}` : 'Entrar com Google'} onClick=${() => abreFolha(FolhaConta)}>
           ${u ? (u.foto ? html`<img class="avatar" src=${u.foto} alt="" referrerpolicy="no-referrer"/>` : html`<span class="avatar" aria-hidden="true">${(u.nome || u.email || 'U')[0].toUpperCase()}</span>`)
             : html`<${Ico} n="usuario" t=${22}/><span>Entrar</span>`}

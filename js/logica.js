@@ -25,6 +25,26 @@ export function saudacao(nome = '', horaAtual = new Date().getHours()) {
   return primeiro ? `${base}, ${primeiro}` : base;
 }
 
+/** Mensagem pronta para compartilhar o No Gás com amigos */
+export function mensagemCompartilhar(url = '') {
+  const texto = [
+    'Tô usando o No Gás para treinar e acompanhar meu peso!',
+    '',
+    'É grátis e funciona direto no celular (até sem internet):',
+    '• Check-in e ficha de treino com boneco animado e foto das máquinas da sua academia',
+    '• Descanso automático, carga sugerida, 1RM e calculadora de anilhas',
+    '• Controle de peso e IMC para saber se está na faixa saudável',
+    '• Mural do ano que pinta cada treino feito e sincroniza com sua conta Google',
+  ].join('\n');
+  const limpo = String(url ?? '').trim();
+  return {
+    titulo: 'No Gás — Check-in, ficha de treino e peso',
+    texto,
+    url: limpo,
+    completo: limpo ? `${texto}\n\nTeste aqui: ${limpo}` : texto,
+  };
+}
+
 /** Semanas do mês (segunda a domingo); null fora do mês. mes: 0 a 11 */
 export function gradeDoMes(ano, mes) {
   const n = new Date(ano, mes + 1, 0).getDate();
