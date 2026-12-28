@@ -285,13 +285,12 @@ function FolhaListaAmigos() {
     uid,
     nome: E.social.perfis[uid]?.nome || 'Amigo',
     foto: E.social.perfis[uid]?.foto || '',
-    codigo: E.social.perfis[uid]?.codigo || '',
   }));
   return html`<${Folha} titulo="Sua lista de amigos">
     ${amigos.length ? html`<ul class="lista-amigos-gerencia">
       ${amigos.map(a => html`<li key=${a.uid}>
         <${Avatar} nome=${a.nome} foto=${a.foto}/>
-        <div class="txt"><b>${a.nome}</b>${a.codigo && html`<small>${a.codigo}</small>`}</div>
+        <div class="txt"><b>${a.nome}</b></div>
         <button type="button" class="so-ico perigo" aria-label=${`Remover ${a.nome}`} onClick=${() => { somUi('apaga'); A.removeAmigo(a.uid); }}><${Ico} n="lixo" t=${20}/></button>
       </li>`)}
     </ul>` : html`<p class="nota">Nenhum amigo adicionado ainda.</p>`}

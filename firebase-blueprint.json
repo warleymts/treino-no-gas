@@ -10,6 +10,7 @@
         "photoURL": { "type": "string", "maxLength": 32000 },
         "codigoAmigo": { "type": "string", "maxLength": 16 },
         "amigos": { "type": "array", "maxItems": 50 },
+        "bloqueados": { "type": "array", "maxItems": 200 },
         "plano": {
           "type": "object",
           "properties": {
@@ -31,7 +32,7 @@
         "createdAt": { "type": "integer" },
         "updatedAt": { "type": "integer" }
       },
-      "required": ["uid", "displayName", "photoURL", "codigoAmigo", "amigos", "plano", "ajustes", "regs", "meus", "perfilCorpo", "createdAt", "updatedAt"]
+      "required": ["uid", "displayName", "photoURL", "codigoAmigo", "amigos", "bloqueados", "plano", "ajustes", "regs", "meus", "perfilCorpo", "createdAt", "updatedAt"]
     },
     "Sessao": {
       "title": "Sessao",
@@ -71,7 +72,7 @@
       "description": "Mapeamento de código curto de convite (ex.: GAS-7K2MP) para UID do usuário.",
       "type": "object",
       "properties": {
-        "codigo": { "type": "string", "pattern": "^[A-Z0-9-]{4,16}$" },
+        "codigo": { "type": "string", "pattern": "^GAS-[A-HJ-NP-Z2-9]{5}$" },
         "uid": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "integer" }
       },
@@ -79,13 +80,12 @@
     },
     "PerfilPublico": {
       "title": "PerfilPublico",
-      "description": "Resumo social de treinos (sem e-mail, peso ou IMC) exibido no Placar para amigos que possuem o código.",
+      "description": "Resumo social de treinos (sem e-mail, código de convite, peso ou IMC) exibido no Placar.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
         "nome": { "type": "string", "maxLength": 60 },
         "foto": { "type": "string", "maxLength": 32000 },
-        "codigo": { "type": "string", "maxLength": 16 },
         "meta": { "type": "integer", "minimum": 0, "maximum": 7 },
         "semanaId": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "semanaDias": { "type": "integer", "minimum": 0, "maximum": 7 },
@@ -96,7 +96,7 @@
         "sequencia": { "type": "integer", "minimum": 0, "maximum": 500 },
         "updatedAt": { "type": "integer" }
       },
-      "required": ["uid", "nome", "foto", "codigo", "meta", "semanaId", "semanaDias", "mesId", "mesDias", "mesAntId", "mesAntDias", "sequencia", "updatedAt"]
+      "required": ["uid", "nome", "foto", "meta", "semanaId", "semanaDias", "mesId", "mesDias", "mesAntId", "mesAntDias", "sequencia", "updatedAt"]
     },
     "PagoSocial": {
       "title": "PagoSocial",
@@ -126,6 +126,18 @@
         "em": { "type": "integer" }
       },
       "required": ["uid", "nome", "tipo", "em"]
+    },
+    "ChegadaAmigo": {
+      "title": "ChegadaAmigo",
+      "description": "Notificação de entrada por código de convite para conectar a amizade automaticamente nos dois lados.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "codigo": { "type": "string", "pattern": "^GAS-[A-HJ-NP-Z2-9]{5}$" },
+        "nome": { "type": "string", "maxLength": 60 },
+        "criadoEm": { "type": "integer" }
+      },
+      "required": ["uid", "codigo", "nome", "criadoEm"]
     }
   },
   "firestore": {
@@ -156,6 +168,10 @@
     "/perfis/{userId}/pagos/{sessaoId}/reacoes/{reatorUid}": {
       "schema": "ReacaoGas",
       "description": "Reações 🔥 por UID do reator (criação/atualização apenas pelo próprio reator; exclusão pelo reator ou dono do treino)."
+    },
+    "/perfis/{userId}/chegadas/{fromUid}": {
+      "schema": "ChegadaAmigo",
+      "description": "Handshake de convite em mão dupla: quem possui o código de convite de userId registra sua chegada para aparecer automaticamente no Placar de userId."
     }
   }
 }

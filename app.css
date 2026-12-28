@@ -522,9 +522,9 @@ input::placeholder { color: var(--fraco); opacity: .85; }
 .convite-recebido h1 { font-size: 1.5rem; }
 .codigo-grande { padding: 12px 14px; border-radius: 8px; background: var(--aguada); border: 2px dashed var(--borda); text-align: center; font-size: 1.5rem; font-weight: 800; letter-spacing: .08em; color: var(--traco); font-feature-settings: 'tnum'; user-select: all; -webkit-user-select: all; }
 .passo-copiado { padding: 10px 12px; border-radius: 6px; background: var(--ok-fundo); color: var(--ok-texto); font-size: .9375rem; line-height: 1.4; }
-.campo-com-acao { display: flex; gap: 8px; align-items: stretch; }
-.campo-com-acao input { flex: 1; min-width: 0; }
-.campo-com-acao .bt { flex: none; padding: 0 14px; }
+.campo-com-acao { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
+.campo-com-acao input { width: 100%; min-width: 0; }
+.campo-com-acao .bt { width: auto; min-width: 78px; padding: 0 16px; white-space: nowrap; }
 
 @media (hover: hover) {
   .bt.gas:hover:not(:disabled) { background: var(--gas-sombra); }

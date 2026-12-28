@@ -12,7 +12,7 @@ export const E = {
   pronto: false, guarda: true, hoje: L.iso(new Date()),
   plano: L.fichaVazia(), ajustes: { ...PADRAO }, regs: {}, meus: {}, sessoes: [], fotos: new Map(),
   corpo: { ...CORPO_PADRAO }, pesagens: [],
-  perfil: { ...PERFIL_PADRAO }, amigos: [],
+  perfil: { ...PERFIL_PADRAO }, amigos: [], bloqueados: [],
   conta: null,
   nuvem: { ativo: false, estado: 'desconectado', erro: '', bloqueadoPopup: false },
   social: { perfis: {}, pagosPorUid: {}, reacoes: {}, convitePendente: null },
@@ -87,7 +87,13 @@ let timerConfig = 0;
 function agendaConfigNuvem() {
   if (!E.conta) return;
   clearTimeout(timerConfig);
-  timerConfig = setTimeout(() => N.salvaConfigNuvem(E), 350);
+  timerConfig = setTimeout(() => { timerConfig = 0; N.salvaConfigNuvem(E); }, 350);
+}
+async function salvaConfigAgora() {
+  clearTimeout(timerConfig);
+  timerConfig = 0;
+  if (!E.conta) return;
+  await N.salvaConfigNuvem(E);
 }
 
 let timerSocial = 0;
@@ -99,7 +105,7 @@ export function agendaSocialNuvem() {
 
 const guardaKV = (k, sincroniza = true) => {
   db.grava('kv', E[k], k).catch(falhou);
-  if (sincroniza && ['plano', 'ajustes', 'regs', 'meus', 'corpo', 'perfil', 'amigos'].includes(k)) agendaConfigNuvem();
+  if (sincroniza && ['plano', 'ajustes', 'regs', 'meus', 'corpo', 'perfil', 'amigos', 'bloqueados'].includes(k)) agendaConfigNuvem();
 };
 export const guardaSessao = s => {
   s.updatedAt = Date.now();
@@ -129,10 +135,10 @@ function reiniciaAssinaturaSocial() {
 export async function carrega() {
   E.guarda = await db.abre();
   try {
-    const [plano, ajustes, regs, meus, descanso, corpo, pesagens, perfil, amigos, sessoes, fotos] = await Promise.all([
+    const [plano, ajustes, regs, meus, descanso, corpo, pesagens, perfil, amigos, bloqueados, sessoes, fotos] = await Promise.all([
       db.le('kv', 'plano'), db.le('kv', 'ajustes'), db.le('kv', 'regs'), db.le('kv', 'meus'),
       db.le('kv', 'descanso'), db.le('kv', 'corpo'), db.le('kv', 'pesagens'),
-      db.le('kv', 'perfil'), db.le('kv', 'amigos'),
+      db.le('kv', 'perfil'), db.le('kv', 'amigos'), db.le('kv', 'bloqueados'),
       db.todos('sessoes'), db.chaves('fotos'),
     ]);
     if (plano) E.plano = plano;
@@ -142,6 +148,7 @@ export async function carrega() {
     E.pesagens = Array.isArray(pesagens) ? pesagens : [];
     E.perfil = { ...PERFIL_PADRAO, ...perfil };
     E.amigos = Array.isArray(amigos) ? amigos : [];
+    E.bloqueados = Array.isArray(bloqueados) ? bloqueados : [];
     E.sessoes = sessoes ?? [];
     E.fotos = new Map((fotos ?? []).map(k => [k, null]));
     if (descanso && Date.now() - descanso.ate < 6e5) E.descanso = descanso;
@@ -170,7 +177,7 @@ export function iniciaConta(aoTema) {
       aoErro: erro => { E.nuvem.estado = 'erro'; E.nuvem.erro = erro; muda(); },
       pegaLocal: () => ({
         plano: E.plano, ajustes: E.ajustes, regs: E.regs, meus: E.meus,
-        corpo: E.corpo, perfil: E.perfil, amigos: E.amigos,
+        corpo: E.corpo, perfil: E.perfil, amigos: E.amigos, bloqueados: E.bloqueados,
         sessoes: E.sessoes, pesagens: E.pesagens,
       }),
       aplicaConfig: cfg => {
@@ -186,6 +193,10 @@ export function iniciaConta(aoTema) {
           E.amigos = cfg.amigos;
           guardaKV('amigos', false);
           amigosMudou = E.amigos.join(',') !== antes;
+        }
+        if (Array.isArray(cfg.bloqueados)) {
+          E.bloqueados = cfg.bloqueados;
+          guardaKV('bloqueados', false);
         }
         if (amigosMudou && E.conta) reiniciaAssinaturaSocial();
         muda();
@@ -227,13 +238,14 @@ export function iniciaConta(aoTema) {
       },
       aoPosLogin: async () => {
         await N.publicaSocialNuvem(E, meta(), E.hoje);
-        reiniciaAssinaturaSocial();
         const pend = E.social.convitePendente;
         if (pend) {
           E.social.convitePendente = null;
           await adicionaAmigoPorCodigo(pend);
         }
+        reiniciaAssinaturaSocial();
       },
+      aoChegadas: lista => { processaChegadas(lista); },
     }).then(ok => {
       if (!ok) { clearTimeout(t); E.nuvem.ativo = false; termina(); }
     }).catch(() => {
@@ -271,6 +283,40 @@ export const urlParaAbrir = N.urlStandalone;
 export const emIframe = N.emIframe;
 
 /* ---------- amigos e placar ---------- */
+let processandoChegadas = false;
+async function processaChegadas(lista = []) {
+  if (!E.conta || !Array.isArray(lista) || !lista.length || processandoChegadas) return;
+  processandoChegadas = true;
+  try {
+    const novosNomes = [];
+    const consumir = [];
+    for (const item of lista) {
+      const fromUid = String(item?.uid ?? '').trim();
+      if (!fromUid || fromUid === E.conta.uid) continue;
+      consumir.push(fromUid);
+      if (E.bloqueados.includes(fromUid) || E.amigos.includes(fromUid) || E.amigos.length >= 50) continue;
+      E.amigos = [...E.amigos, fromUid];
+      const nome = String(item?.nome ?? '').trim() || 'Amigo';
+      if (!E.social.perfis[fromUid]) {
+        E.social.perfis[fromUid] = { uid: fromUid, nome, foto: '', meta: 0, semanaId: '', semanaDias: 0, mesId: '', mesDias: 0, mesAntId: '', mesAntDias: 0, sequencia: 0 };
+      }
+      novosNomes.push(nome);
+    }
+    if (novosNomes.length) {
+      db.grava('kv', E.amigos, 'amigos').catch(falhou);
+      await salvaConfigAgora();
+      reiniciaAssinaturaSocial();
+      muda();
+      avisa(novosNomes.length === 1
+        ? `${novosNomes[0]} entrou no seu Placar pelo seu convite!`
+        : `${novosNomes.length} amigos entraram no seu Placar pelo seu convite!`);
+    }
+    for (const fromUid of consumir) await N.consomeChegadaAmigo(fromUid);
+  } finally {
+    processandoChegadas = false;
+  }
+}
+
 export function defineConvitePendente(cod) {
   const limpo = L.normalizaCodigoAmigo(cod);
   if (!limpo) return;
@@ -284,20 +330,34 @@ export function defineConvitePendente(cod) {
 }
 
 export async function adicionaAmigoPorCodigo(codigoBruto) {
+  const limpo = L.extraiCodigoDeTexto(codigoBruto);
   if (!E.conta) {
-    defineConvitePendente(codigoBruto);
+    defineConvitePendente(limpo || codigoBruto);
     return { erro: 'Entre com sua conta Google para adicionar amigos.' };
   }
-  const r = await N.buscaAmigoPorCodigo(codigoBruto);
+  const r = await N.buscaAmigoPorCodigo(limpo || codigoBruto);
   if (r.erro) return r;
+  const cod = L.normalizaCodigoAmigo(limpo || codigoBruto);
+  // Desbloqueia caso o usuário esteja adicionando explicitamente alguém removido antes
+  if (E.bloqueados.includes(r.uid)) {
+    E.bloqueados = E.bloqueados.filter(id => id !== r.uid);
+    db.grava('kv', E.bloqueados, 'bloqueados').catch(falhou);
+  }
+  // Envia handshake em mão dupla (também reconecta caso o amigo já estivesse só de um lado)
+  const notificou = await N.enviaChegadaAmigo({ targetUid: r.uid, codigo: cod, meuNome: nomePerfil() });
   if (E.amigos.includes(r.uid)) {
-    avisa(`${r.perfil?.nome || 'Esse amigo'} já está na sua lista`);
+    await salvaConfigAgora();
+    avisa(notificou
+      ? `${r.perfil?.nome || 'Esse amigo'} já está na sua lista (e agora também te vê no Placar dele!)`
+      : `${r.perfil?.nome || 'Esse amigo'} já está na sua lista`);
     return { ok: true, jaTinha: true, perfil: r.perfil };
   }
   if (E.amigos.length >= 50) return { erro: 'Você já chegou ao limite de 50 amigos na lista.' };
   E.amigos = [...E.amigos, r.uid];
   if (r.perfil) E.social.perfis[r.uid] = r.perfil;
-  guardaKV('amigos');
+  db.grava('kv', E.amigos, 'amigos').catch(falhou);
+  await salvaConfigAgora();
+  N.publicaSocialNuvem(E, meta(), E.hoje);
   reiniciaAssinaturaSocial();
   muda();
   const noNavegador = typeof matchMedia === 'function' && navigator.standalone !== true && !matchMedia('(display-mode: standalone)').matches;
@@ -309,15 +369,26 @@ export async function adicionaAmigoPorCodigo(codigoBruto) {
 
 export function removeAmigo(friendUid) {
   const nome = E.social.perfis[friendUid]?.nome || 'Amigo';
+  const jaBloqueado = E.bloqueados.includes(friendUid);
   E.amigos = E.amigos.filter(id => id !== friendUid);
-  guardaKV('amigos');
+  if (!jaBloqueado) {
+    E.bloqueados = [...E.bloqueados, friendUid].slice(-200);
+    db.grava('kv', E.bloqueados, 'bloqueados').catch(falhou);
+  }
+  db.grava('kv', E.amigos, 'amigos').catch(falhou);
+  salvaConfigAgora();
   reiniciaAssinaturaSocial();
   avisa(`${nome} saiu da sua lista`, {
     nome: 'Desfazer',
     faz() {
       if (!E.amigos.includes(friendUid)) {
         E.amigos = [...E.amigos, friendUid];
-        guardaKV('amigos');
+        if (!jaBloqueado) {
+          E.bloqueados = E.bloqueados.filter(id => id !== friendUid);
+          db.grava('kv', E.bloqueados, 'bloqueados').catch(falhou);
+        }
+        db.grava('kv', E.amigos, 'amigos').catch(falhou);
+        salvaConfigAgora();
         reiniciaAssinaturaSocial();
         muda();
       }

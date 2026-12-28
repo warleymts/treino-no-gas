@@ -56,12 +56,12 @@ export const emIframe = () => {
 
 function normalizaFoto(f) {
   if (typeof f !== 'string' || !f) return '';
-  if (/^https?:\/\//.test(f)) return f.slice(0, 2048);
+  if (/^https:\/\/[^\s]+$/.test(f)) return f.slice(0, 2048);
   if (/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(f) && f.length <= 32000) return f;
   return '';
 }
 
-function normalizaAmigos(lista, meuUid = '') {
+function normalizaAmigos(lista, meuUid = '', max = 50) {
   if (!Array.isArray(lista)) return [];
   const vistos = new Set();
   const out = [];
@@ -70,7 +70,7 @@ function normalizaAmigos(lista, meuUid = '') {
     if (!s || s === meuUid || s.length > 128 || vistos.has(s)) continue;
     vistos.add(s);
     out.push(s);
-    if (out.length >= 50) break;
+    if (out.length >= max) break;
   }
   return out;
 }
@@ -129,7 +129,8 @@ function montaUserDoc(u, estado, createdAt) {
     displayName: resolveNome(u, estado),
     photoURL: resolveFoto(u, estado),
     codigoAmigo,
-    amigos: normalizaAmigos(estado.amigos, u.uid),
+    amigos: normalizaAmigos(estado.amigos, u.uid, 50),
+    bloqueados: normalizaAmigos(estado.bloqueados, u.uid, 200),
     plano: normalizaPlano(estado.plano),
     ajustes: normalizaAjustes(estado.ajustes),
     regs,
@@ -174,7 +175,6 @@ function montaPerfilPublico(u, estado, metaSem, hojeIso) {
     uid: u.uid,
     nome: resolveNome(u, estado),
     foto: resolveFoto(u, estado),
-    codigo: normalizaCodigoAmigo(estado.perfil?.codigoAmigo ?? ''),
     ...res,
     updatedAt: Date.now(),
   };
@@ -288,8 +288,8 @@ export async function iniciaNuvem(callbacks) {
 
     try {
       await sincronizaEntrada(user, callbacks);
-      ligaTempoReal(user, callbacks);
       await callbacks.aoPosLogin?.();
+      ligaTempoReal(user, callbacks);
     } catch (e) {
       const info = handleFirestoreError(e, OperationType.GET, `users/${user.uid}`);
       callbacks.aoErro(info.error);
@@ -332,16 +332,18 @@ async function sincronizaEntrada(user, callbacks) {
     criadoEmCache = Date.now();
     const cod = await garanteCodigoAmigo(user, local.perfil?.codigoAmigo);
     const perfil = { ...(local.perfil ?? {}), codigoAmigo: cod };
-    const amigos = normalizaAmigos(local.amigos, user.uid);
-    const inicial = { ...local, perfil, amigos };
+    const amigos = normalizaAmigos(local.amigos, user.uid, 50);
+    const bloqueados = normalizaAmigos(local.bloqueados, user.uid, 200);
+    const inicial = { ...local, perfil, amigos, bloqueados };
     await setDoc(userRef, montaUserDoc(user, inicial, criadoEmCache));
-    callbacks.aplicaConfig({ perfil, amigos });
+    callbacks.aplicaConfig({ perfil, amigos, bloqueados });
   } else {
     const d = userSnap.data();
     criadoEmCache = d.createdAt || Date.now();
     const cod = await garanteCodigoAmigo(user, d.codigoAmigo || local.perfil?.codigoAmigo);
     const perfilNuvem = { ...extraiPerfilDaNuvem(d, user), codigoAmigo: cod };
-    const amigosMesclados = normalizaAmigos([...(d.amigos ?? []), ...(local.amigos ?? [])], user.uid);
+    const amigosMesclados = normalizaAmigos([...(d.amigos ?? []), ...(local.amigos ?? [])], user.uid, 50);
+    const bloqueadosMesclados = normalizaAmigos([...(d.bloqueados ?? []), ...(local.bloqueados ?? [])], user.uid, 200);
     const nuvemTemPlano = d.plano?.dias?.some(x => x.itens?.length);
     const localTemPlano = local.plano?.dias?.some(x => x.itens?.length);
     const precisaSubir = (!nuvemTemPlano && localTemPlano)
@@ -349,7 +351,9 @@ async function sincronizaEntrada(user, callbacks) {
       || (Object.keys(d.regs ?? {}).length === 0 && Object.keys(local.regs ?? {}).length > 0)
       || (Object.keys(d.meus ?? {}).length === 0 && Object.keys(local.meus ?? {}).length > 0)
       || (d.codigoAmigo !== cod)
-      || (amigosMesclados.length !== (d.amigos ?? []).length);
+      || (!Array.isArray(d.bloqueados))
+      || (amigosMesclados.length !== (d.amigos ?? []).length)
+      || (bloqueadosMesclados.length !== (d.bloqueados ?? []).length);
     if (precisaSubir) {
       const mesclado = {
         plano: nuvemTemPlano ? d.plano : local.plano,
@@ -362,6 +366,7 @@ async function sincronizaEntrada(user, callbacks) {
         },
         perfil: perfilNuvem,
         amigos: amigosMesclados,
+        bloqueados: bloqueadosMesclados,
       };
       await setDoc(userRef, montaUserDoc(user, mesclado, criadoEmCache));
       callbacks.aplicaConfig(mesclado);
@@ -374,6 +379,7 @@ async function sincronizaEntrada(user, callbacks) {
         corpo: d.perfilCorpo,
         perfil: perfilNuvem,
         amigos: amigosMesclados,
+        bloqueados: bloqueadosMesclados,
       });
     }
   }
@@ -422,7 +428,8 @@ function ligaTempoReal(user, callbacks) {
       meus: d.meus,
       corpo: d.perfilCorpo,
       perfil: extraiPerfilDaNuvem(d, user),
-      amigos: normalizaAmigos(d.amigos, user.uid),
+      amigos: normalizaAmigos(d.amigos, user.uid, 50),
+      bloqueados: normalizaAmigos(d.bloqueados, user.uid, 200),
     });
     callbacks.aoEstado('sincronizado');
   }, err => {
@@ -447,6 +454,12 @@ function ligaTempoReal(user, callbacks) {
     const info = handleFirestoreError(err, OperationType.LIST, `users/${user.uid}/pesagens`);
     callbacks.aoErro(info.error);
   }));
+
+  const chegadasRef = collection(db, 'perfis', user.uid, 'chegadas');
+  unsubs.push(onSnapshot(chegadasRef, snap => {
+    if (snap.empty) return;
+    callbacks.aoChegadas?.(snap.docs.map(d => d.data()));
+  }, () => { /* sem chegadas pendentes */ }));
 }
 
 /** Login com Google via signInWithPopup (com normalização 127.0.0.1 -> localhost e fallback em iframe) */
@@ -624,7 +637,7 @@ export async function buscaAmigoPorCodigo(codigoBruto) {
     const friendUid = snap.data().uid;
     if (friendUid === u.uid) return { erro: 'Esse é o seu próprio código!' };
     const pSnap = await fb.getDoc(fb.doc(db, 'perfis', friendUid));
-    return { ok: true, uid: friendUid, perfil: pSnap.exists() ? pSnap.data() : { uid: friendUid, nome: 'Amigo', foto: '', codigo: cod } };
+    return { ok: true, uid: friendUid, perfil: pSnap.exists() ? pSnap.data() : { uid: friendUid, nome: 'Amigo', foto: '' } };
   } catch (e) {
     handleFirestoreError(e, OperationType.GET, `codigos/${cod}`);
     return { erro: 'Não consegui buscar esse código agora. Tente de novo.' };
@@ -687,4 +700,33 @@ export async function alternaReacaoNuvem({ ownerUid, sessaoId, jaDeu, meuNome })
     handleFirestoreError(e, OperationType.WRITE, `perfis/${ownerUid}/pagos/${sessaoId}/reacoes/${u.uid}`);
     return false;
   }
+}
+
+/** Notifica o dono do código de convite para conectar a amizade nos dois lados automaticamente */
+export async function enviaChegadaAmigo({ targetUid, codigo, meuNome }) {
+  const u = auth?.currentUser;
+  if (!db || !fb || !u || !targetUid || targetUid === u.uid) return false;
+  const cod = normalizaCodigoAmigo(codigo);
+  if (!cod) return false;
+  try {
+    await fb.setDoc(fb.doc(db, 'perfis', targetUid, 'chegadas', u.uid), {
+      uid: u.uid,
+      codigo: cod,
+      nome: String(meuNome || u.displayName || 'Amigo').trim().slice(0, 60) || 'Amigo',
+      criadoEm: Date.now(),
+    });
+    return true;
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `perfis/${targetUid}/chegadas/${u.uid}`);
+    return false;
+  }
+}
+
+/** Remove notificação de chegada após adicionar o amigo na lista */
+export async function consomeChegadaAmigo(fromUid) {
+  const u = auth?.currentUser;
+  if (!db || !fb || !u || !fromUid) return;
+  try {
+    await fb.deleteDoc(fb.doc(db, 'perfis', u.uid, 'chegadas', fromUid));
+  } catch { /* já removida ou offline */ }
 }
