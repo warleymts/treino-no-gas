@@ -45,6 +45,52 @@ export function mensagemCompartilhar(url = '') {
   };
 }
 
+/* ---------- Apple Saúde / Fitness via Atalhos (iPhone) ---------- */
+/** Duração em minutos da sessão (usa tempo real ou estimativa se marcada manualmente) */
+export function duracaoSessaoMin(s, meus = {}) {
+  if (!s) return 45;
+  if (!s.manual && s.fim && s.inicio && s.fim > s.inicio) {
+    const m = Math.round((s.fim - s.inicio) / 6e4);
+    if (m >= 1 && m <= 360) return m;
+  }
+  const itens = (s.itens ?? []).map(i => ({ ...i.alvo, ex: i.ex }));
+  return itens.length ? estimativa(itens, meus) : 45;
+}
+
+/** Estimativa simples de calorias ativas por MET (musculação ~5 METs, cardio ~7,5 METs) */
+export function caloriasEstimadas(min, pesoKg = 75, cardio = false) {
+  const m = Math.max(1, Number(min) || 0);
+  const kg = pesoKg >= 25 && pesoKg <= 300 ? pesoKg : 75;
+  return Math.round((cardio ? 7.5 : 5) * kg * (m / 60));
+}
+
+/** URL para disparar o Atalho de treino no iPhone passando a duração em minutos */
+export function urlAtalhoTreino(min, nomeAtalho = 'No Gas Treino') {
+  const m = Math.max(1, Math.round(Number(min) || 30));
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(nomeAtalho)}&input=text&text=${encodeURIComponent(String(m))}`;
+}
+
+/** URL para disparar o Atalho de peso no iPhone passando o peso em kg */
+export function urlAtalhoPeso(kg, { nomeAtalho = 'No Gas Peso', ponto = false } = {}) {
+  const v = Math.round(Number(kg) * 10) / 10;
+  const txt = ponto ? String(v) : String(v).replace('.', ',');
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(nomeAtalho)}&input=text&text=${encodeURIComponent(txt)}`;
+}
+
+/** Lê peso enviado por Atalho do iPhone (?kg=80.2 ou #peso?kg=80,2) */
+export function lePesoDaUrl(search = '', hash = '') {
+  const fontes = [search, hash.includes('?') ? hash.slice(hash.indexOf('?')) : ''];
+  for (const f of fontes) {
+    if (!f) continue;
+    const raw = new URLSearchParams(f).get('kg');
+    if (raw == null) continue;
+    const limpo = raw.replace(/[^\d.,]/g, '');
+    const n = num(limpo);
+    if (n != null && n >= 20 && n <= 400) return Math.round(n * 10) / 10;
+  }
+  return null;
+}
+
 /** Semanas do mês (segunda a domingo); null fora do mês. mes: 0 a 11 */
 export function gradeDoMes(ano, mes) {
   const n = new Date(ano, mes + 1, 0).getDate();

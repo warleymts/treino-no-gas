@@ -97,6 +97,15 @@ main::after { content: ''; flex: 1; margin-top: var(--j); background: var(--pare
 .topo-acoes { display: flex; align-items: center; gap: 2px; }
 .topo-acoes .so-ico { width: 44px; height: 44px; }
 .previa-share { white-space: pre-line; padding: 12px 14px; border-radius: 5px; background: var(--aguada); border: 2px solid var(--borda); font-size: .9375rem; line-height: 1.4; color: var(--tinta); user-select: text; -webkit-user-select: text; word-break: break-word; }
+.saude-resumo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.saude-resumo > div { padding: 10px 8px; border-radius: 5px; background: var(--aguada); text-align: center; }
+.saude-resumo span { display: block; font-size: .78rem; color: var(--fraco); }
+.saude-resumo b { display: block; font-size: 1.0625rem; font-weight: 800; color: var(--tinta); font-feature-settings: 'tnum'; margin-top: 2px; }
+.guia-atalho { border: 2px solid var(--borda); border-radius: 5px; padding: 0 12px; }
+.guia-atalho summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; color: var(--link); cursor: pointer; }
+.guia-atalho .guia-corpo { display: grid; gap: 12px; padding: 4px 0 14px; }
+.guia-bloco { display: grid; gap: 10px; padding-top: 12px; border-top: 2px solid var(--rejunte); }
+.bt-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 10px; margin-left: 4px; border: 0; border-radius: 4px; background: var(--aguada); color: var(--link); font-size: .8125rem; font-weight: 700; cursor: pointer; vertical-align: middle; }
 .bt-conta { min-height: 44px; min-width: 44px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: var(--r); background: none; color: var(--link); font-weight: 700; font-size: .9375rem; cursor: pointer; }
 .bt-conta:active { background: var(--aguada); }
 .avatar { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 2px solid var(--traco); display: grid; place-items: center; font-weight: 800; font-size: .875rem; background: var(--aguada); color: var(--traco); flex: none; }

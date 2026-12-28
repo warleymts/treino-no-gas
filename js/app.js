@@ -1,14 +1,14 @@
 import { html, render, useState, useLayoutEffect } from './vendor/preact-htm.js';
 import { E, assina, carrega, iniciaConta, viraDia, sessaoDeHoje, fechaAviso, avisa } from './estado.js';
-import { rota, folhas, ligaNav, abreFolha } from './nav.js';
+import { rota, folhas, ligaNav, abreFolha, trocaRota } from './nav.js';
 import { aplicaTema, telaAcesa, destravaSom, DESENHOS } from './aparelho.js';
 import { Ico, Chama, FolhaConta, FolhaCompartilhar } from './pecas.js';
-import { saudacao } from './logica.js';
+import { saudacao, lePesoDaUrl } from './logica.js';
 import { Hoje } from './telas/hoje.js';
 import { Treino, Descanso } from './telas/treino.js';
 import { Ficha } from './telas/ficha.js';
 import { Maquinas, Maquina } from './telas/maquinas.js';
-import { Peso } from './telas/peso.js';
+import { Peso, RegistraPeso } from './telas/peso.js';
 import { Painel } from './telas/painel.js';
 import { Ajustes } from './telas/ajustes.js';
 
@@ -91,6 +91,12 @@ try {
   alvo.replaceChildren();
   render(html`<${App}/>`, alvo);
 
+  const kgUrl = lePesoDaUrl(location.search, location.hash);
+  if (kgUrl != null) {
+    try { history.replaceState(null, '', location.pathname + '#peso'); } catch { /* ok */ }
+    trocaRota('peso');
+  }
+
   dizDespertar('Conectando sua conta…');
   await Promise.race([
     iniciaConta(aplicaTema).catch(() => {}),
@@ -98,6 +104,7 @@ try {
   ]);
   if (E.conta?.nome) dizDespertar(`${saudacao(E.conta.nome)}!`);
   else dizDespertar('Tudo pronto para treinar');
+  if (kgUrl != null) abreFolha(RegistraPeso, { kgInicial: kgUrl, obsInicial: 'Apple Saúde' });
 } catch (e) {
   console.error('Erro na abertura:', e);
 } finally {

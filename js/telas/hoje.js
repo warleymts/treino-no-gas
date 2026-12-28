@@ -4,7 +4,7 @@ import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha, vai } from '../nav.js';
 import { destravaSom, toque, iphone, instalado, convite, instala } from '../aparelho.js';
-import { Folha, Ico, Mini, Foto, Registro, Boca, Chama, Manometro, BotaoGoogle, confirma } from '../pecas.js';
+import { Folha, Ico, Mini, Foto, Registro, Boca, Chama, Manometro, BotaoGoogle, FolhaSaudeTreino, confirma } from '../pecas.js';
 import { Escolher } from './escolher.js';
 import { MODELOS } from '../dados/modelos.js';
 const { E } = A;
@@ -218,6 +218,7 @@ function Pago({ s }) {
       })}
       ${vol > 0 && html`<p class="nota">${L.seriesFeitas(s)} séries, ${L.mostra(Math.round(vol), 0)} kg levantados no total.</p>`}
       <button type="button" class="bt gas" onClick=${() => compartilhaPago({ s, rec, vol, seq, m, sem })}><${Ico} n="compartilhar"/>Compartilhar “Tá pago!”</button>
+      <button type="button" class="bt linha" onClick=${() => abreFolha(FolhaSaudeTreino, { s })}><${Ico} n="coracao"/>Salvar no Fitness (iPhone)</button>
       ${L.pedeCopia(E.sessoes, E.ajustes.copia) && html`<a class="bt linha" href="#ajustes"><${Ico} n="sobe"/>Guardar cópia dos treinos</a>`}
     </div>
     ${feitos.map(it => { const e = A.ex(it.ex); return html`<${Cano} key=${'c' + it.k} cheio><${Boca} acesa=${L.completo(it)} parte=${it.series.length / it.alvo.series}/></${Cano}>

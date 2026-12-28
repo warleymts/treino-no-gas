@@ -30,6 +30,18 @@ test('mensagem de compartilhamento explica o app e inclui o link', () => {
   assert.ok(m.completo.includes('https://treino-no-gas-ywfp6r2yqq-ue.a.run.app/'));
 });
 
+test('Apple Saúde / Atalhos: duração, calorias, URLs e leitura de peso', () => {
+  const s = sessao('a', '2026-12-28', [], { inicio: 1000, fim: 1000 + 48 * 6e4, manual: false });
+  assert.equal(L.duracaoSessaoMin(s), 48);
+  assert.equal(L.caloriasEstimadas(60, 80, false), 400);
+  assert.equal(L.caloriasEstimadas(60, 80, true), 600);
+  assert.equal(L.urlAtalhoTreino(48), 'shortcuts://run-shortcut?name=No%20Gas%20Treino&input=text&text=48');
+  assert.equal(L.urlAtalhoPeso(80.2), 'shortcuts://run-shortcut?name=No%20Gas%20Peso&input=text&text=80%2C2');
+  assert.equal(L.lePesoDaUrl('?kg=80.2', ''), 80.2);
+  assert.equal(L.lePesoDaUrl('', '#peso?kg=79,5%20kg'), 79.5);
+  assert.equal(L.lePesoDaUrl('?kg=5', ''), null);
+});
+
 test('grade do mês tem 7 colunas e todos os dias', () => {
   for (let m = 0; m < 12; m++) {
     const g = L.gradeDoMes(2027, m);

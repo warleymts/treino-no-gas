@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from './vendor/preact-htm.js';
 import { E, ex as acha, urlFoto, poeFoto, tiraFoto, entrarComGoogle, sairDaConta, urlParaAbrir, emIframe, avisa } from './estado.js';
 import { abreFolha, fechaFolha } from './nav.js';
-import { mostra, num, calculaAnilhas, mensagemCompartilhar } from './logica.js';
+import { mostra, num, calculaAnilhas, mensagemCompartilhar, duracaoSessaoMin, caloriasEstimadas, urlAtalhoTreino, urlAtalhoPeso, pesagensOrdenadas } from './logica.js';
 
 /* ---------- ícones (traço de 2 px, como os desenhos) ---------- */
 const TRACOS = {
@@ -28,6 +28,7 @@ const TRACOS = {
   trofeu: 'M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v5M8.5 19h7',
   relogio: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 8v4l3 2',
   sair: 'M9 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4M16 17l5-5-5-5M21 12H9',
+  coracao: 'M12 20.5s-7.5-4.6-9.2-9.2C1.6 8 3.8 5 7 5c2 0 3.7 1.1 5 2.8C13.3 6.1 15 5 17 5c3.2 0 5.4 3 4.2 6.3-1.7 4.6-9.2 9.2-9.2 9.2Z',
 };
 export const Ico = ({ n, t = 24, cheio }) => html`<svg class="ico" width=${t} height=${t} viewBox="0 0 24 24" aria-hidden="true" fill=${cheio ? 'currentColor' : 'none'} stroke="currentColor" stroke-width=${n === 'pontos' || n === 'pega' ? 3 : 2} stroke-linecap="round" stroke-linejoin="round"><path d=${TRACOS[n]} fill-opacity=".18"/></svg>`;
 
@@ -203,6 +204,105 @@ export function FolhaCompartilhar() {
     <div class="linha-bt">
       <a class="bt linha compacto" href=${linkZap} target="_blank" rel="noopener noreferrer">WhatsApp</a>
       <button type="button" class="bt linha compacto" onClick=${copiar}><${Ico} n="copia" t=${20}/>Copiar tudo</button>
+    </div>
+  </${Folha}>`;
+}
+
+/* ---------- Apple Saúde / Fitness via Atalhos (iPhone) ---------- */
+function PassosAtalhoTreino() {
+  return html`<ol class="passos">
+    <li>Abra o app <b>Atalhos</b> do iPhone e toque em <b>+</b> para criar um atalho.</li>
+    <li>Toque no nome no topo e renomeie exatamente para <b>No Gas Treino</b> <button type="button" class="bt-chip" onClick=${async () => { await copiaTexto('No Gas Treino'); avisa('Nome “No Gas Treino” copiado'); }}>Copiar nome</button>.</li>
+    <li>Adicione a ação <b>Registrar Treino</b>: em <b>Tipo</b> escolha <b>Treino de Força Tradicional</b> e em <b>Duração</b> toque e escolha <b>Entrada do Atalho</b> (em minutos). Toque em <b>OK</b>.</li>
+  </ol>`;
+}
+
+function PassosAtalhoPeso() {
+  return html`<ol class="passos">
+    <li>Abra o app <b>Atalhos</b> do iPhone e toque em <b>+</b> para criar um atalho.</li>
+    <li>Renomeie o atalho exatamente para <b>No Gas Peso</b> <button type="button" class="bt-chip" onClick=${async () => { await copiaTexto('No Gas Peso'); avisa('Nome “No Gas Peso” copiado'); }}>Copiar nome</button>.</li>
+    <li>Adicione a ação <b>Registrar Amostra de Saúde</b>: em <b>Tipo</b> escolha <b>Peso</b> e em <b>Valor</b> escolha <b>Entrada do Atalho</b> (em kg). Toque em <b>OK</b>.</li>
+  </ol>`;
+}
+
+function PassosImportarPeso() {
+  const base = `${linkDoApp()}?kg=`;
+  return html`<ol class="passos">
+    <li>No app <b>Atalhos</b>, crie um atalho chamado <b>Trazer Peso pro No Gas</b>.</li>
+    <li>Adicione <b>Buscar Amostras de Saúde</b> → Tipo: <b>Peso</b>, Ordenar por: <b>Data de Início</b> (<b>Mais Recente</b>), Limite: <b>1</b>.</li>
+    <li>Adicione <b>Abrir URLs</b> com o endereço abaixo seguido da variável <b>Amostras de Saúde</b> (toque nela e escolha <b>Valor</b>):
+      <div class="previa-share" style="margin-top:6px;padding:8px 10px">${base}</div>
+      <button type="button" class="bt linha compacto" style="margin-top:6px" onClick=${async () => { await copiaTexto(base); avisa('Link de importação copiado'); }}><${Ico} n="copia" t=${18}/>Copiar link base</button>
+    </li>
+  </ol>`;
+}
+
+export function FolhaSaudeTreino({ s }) {
+  const minInicial = duracaoSessaoMin(s, E.meus);
+  const [min, poeMin] = useState(minInicial);
+  const ultimoPeso = pesagensOrdenadas(E.pesagens).at(-1)?.kg ?? 75;
+  const soCardio = s?.itens?.length > 0 && s.itens.every(i => acha(i.ex).tipo === 'a');
+  const kcal = caloriasEstimadas(min, ultimoPeso, soCardio);
+  const href = urlAtalhoTreino(min);
+
+  return html`<${Folha} titulo="Salvar no Fitness (iPhone)">
+    <div class="saude-resumo">
+      <div><span>Duração</span><b>${min} min</b></div>
+      <div><span>Calorias est.</span><b>~${kcal} kcal</b></div>
+      <div><span>Modalidade</span><b>${soCardio ? 'Cardio' : 'Musculação'}</b></div>
+    </div>
+    <div class="campo"><span>Ajustar duração enviada</span><${Passo} rotulo="minutos do treino" un="min" min=${1} max=${300} passo=${5} valor=${min} aoMudar=${v => poeMin(v ?? minInicial)}/></div>
+    <a class="bt gas grande" href=${href}><${Ico} n="coracao"/>Enviar para o Apple Fitness</a>
+    <details class="guia-atalho">
+      <summary>Primeira vez? Configure em 20 segundos</summary>
+      <div class="guia-corpo">
+        <p class="nota">A Apple não deixa sites gravarem direto no Saúde, então o No Gás chama um atalho nativo de 1 ação no seu iPhone (você cria só uma vez):</p>
+        <${PassosAtalhoTreino}/>
+      </div>
+    </details>
+  </${Folha}>`;
+}
+
+export function FolhaSaudePeso({ kg }) {
+  const [valor, poeValor] = useState(kg || 75);
+  const href = urlAtalhoPeso(valor);
+  return html`<${Folha} titulo="Apple Saúde (iPhone)">
+    <div class="campo"><span>Peso para enviar ao Saúde</span><${Passo} rotulo="peso em quilos" un="kg" min=${20} max=${400} passo=${0.1} valor=${valor} aoMudar=${v => poeValor(v ?? 75)}/></div>
+    <a class="bt gas grande" href=${href}><${Ico} n="coracao"/>Enviar ${mostra(valor, 1)} kg para o Saúde</a>
+    <details class="guia-atalho">
+      <summary>Primeira vez? Crie o atalho “No Gas Peso”</summary>
+      <div class="guia-corpo">
+        <p class="nota">Configure uma única vez no app Atalhos do iPhone (leva 20 segundos):</p>
+        <${PassosAtalhoPeso}/>
+      </div>
+    </details>
+    <details class="guia-atalho">
+      <summary>Quer trazer o peso do Saúde pro No Gás?</summary>
+      <div class="guia-corpo">
+        <p class="nota">Você também pode puxar seu peso mais recente do Apple Saúde direto para o No Gás:</p>
+        <${PassosImportarPeso}/>
+      </div>
+    </details>
+  </${Folha}>`;
+}
+
+export function FolhaGuiaSaude() {
+  const ultimoPeso = pesagensOrdenadas(E.pesagens).at(-1)?.kg ?? 75;
+  return html`<${Folha} titulo="Apple Saúde e Fitness" alta>
+    <p>O iPhone não permite que sites gravem direto no app Saúde, mas o app nativo <b>Atalhos</b> grava seus treinos (fechando os anéis do Fitness) e seu peso em 1 toque.</p>
+    <div class="guia-bloco">
+      <h3>1. Enviar treinos (No Gas Treino)</h3>
+      <${PassosAtalhoTreino}/>
+      <a class="bt linha compacto" href=${urlAtalhoTreino(45)}><${Ico} n="coracao" t=${18}/>Testar atalho de treino (45 min)</a>
+    </div>
+    <div class="guia-bloco">
+      <h3>2. Enviar peso (No Gas Peso)</h3>
+      <${PassosAtalhoPeso}/>
+      <a class="bt linha compacto" href=${urlAtalhoPeso(ultimoPeso)}><${Ico} n="coracao" t=${18}/>Testar atalho de peso (${mostra(ultimoPeso, 1)} kg)</a>
+    </div>
+    <div class="guia-bloco">
+      <h3>3. Opcional: puxar peso do Saúde</h3>
+      <${PassosImportarPeso}/>
     </div>
   </${Folha}>`;
 }

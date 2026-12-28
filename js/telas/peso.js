@@ -3,7 +3,7 @@ import { html, useState } from '../vendor/preact-htm.js';
 import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha } from '../nav.js';
-import { Folha, Ico, Passo, ManometroImc } from '../pecas.js';
+import { Folha, Ico, Passo, ManometroImc, FolhaSaudePeso } from '../pecas.js';
 import { Linha } from '../graficos.js';
 const { E } = A;
 
@@ -62,6 +62,7 @@ export function Peso() {
           : html`Você está <b>${L.mostra(-distMeta, 1)} kg abaixo</b> da sua meta de ${L.mostra(metaKg, 1)} kg.`}</p>`}
 
       <button type="button" class="bt gas grande" style="margin-top:14px" onClick=${abrirRegistro}><${Ico} n="mais"/>Registrar peso</button>
+      <button type="button" class="bt linha" style="margin-top:8px" onClick=${() => abreFolha(FolhaSaudePeso, { kg: ultima.kg })}><${Ico} n="coracao"/>Sincronizar com Saúde (iPhone)</button>
     </div>
 
     <div class="numeros">
@@ -140,10 +141,10 @@ function ComecoPeso({ alturaInicial, pesoInicial, metaInicial }) {
   </section>`;
 }
 
-export function RegistraPeso({ pesagem = null, kgInicial = 70 }) {
+export function RegistraPeso({ pesagem = null, kgInicial = 70, obsInicial = '' }) {
   const [kg, poeKg] = useState(pesagem?.kg ?? kgInicial ?? 70);
   const [dia, poeDia] = useState(pesagem?.dia ?? E.hoje);
-  const [obs, poeObs] = useState(pesagem?.obs ?? '');
+  const [obs, poeObs] = useState(pesagem?.obs ?? obsInicial);
   const valorImc = L.imc(kg, E.corpo.alturaCm);
   const cls = L.classificaImc(valorImc);
 

@@ -2,7 +2,8 @@
 import { muda } from './estado.js';
 
 export const rota = () => {
-  const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'hoje';
+  const bruto = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'hoje';
+  const h = bruto.split('?')[0] || 'hoje';
   const [, nome, arg] = h.match(/^([a-z]+)(?:-(.+))?$/) ?? [, 'hoje'];
   return { nome, arg, chave: h };
 };
