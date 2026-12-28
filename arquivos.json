@@ -2,6 +2,7 @@
   "./",
   "app.css",
   "manifest.webmanifest",
+  "firebase-applet-config.json",
   "fontes/gabarito.woff2",
   "icones/icone.svg",
   "icones/apple-180.png",
@@ -13,9 +14,11 @@
   "js/graficos.js",
   "js/logica.js",
   "js/nav.js",
+  "js/nuvem.js",
   "js/pecas.js",
   "js/dados/exercicios.js",
   "js/dados/modelos.js",
+  "js/vendor/firebase.js",
   "js/vendor/preact-htm.js",
   "js/telas/ajustes.js",
   "js/telas/escolher.js",
@@ -23,5 +26,6 @@
   "js/telas/hoje.js",
   "js/telas/maquinas.js",
   "js/telas/painel.js",
+  "js/telas/peso.js",
   "js/telas/treino.js"
 ]

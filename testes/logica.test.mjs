@@ -16,6 +16,13 @@ test('semana começa na segunda e vira o ano certo', () => {
   assert.equal(L.diasEntre('2026-12-27', '2027-01-01'), 5);
 });
 
+test('saudação personalizada usa primeiro nome e período do dia', () => {
+  assert.equal(L.saudacao('Warley Mateus', 8), 'Bom dia, Warley');
+  assert.equal(L.saudacao('Ana Paula', 14), 'Boa tarde, Ana');
+  assert.equal(L.saudacao('Carlos', 21), 'Boa noite, Carlos');
+  assert.equal(L.saudacao('', 9), 'Bom dia');
+});
+
 test('grade do mês tem 7 colunas e todos os dias', () => {
   for (let m = 0; m < 12; m++) {
     const g = L.gradeDoMes(2027, m);
@@ -38,6 +45,39 @@ test('números com vírgula', () => {
   assert.deepEqual(L.faixa('10-12'), [10, 12]);
   assert.deepEqual(L.faixa('8 a 10'), [8, 10]);
   assert.equal(L.faixa('até a falha'), null);
+});
+
+test('peso e IMC: classificação OMS, faixa saudável e variação', () => {
+  assert.equal(L.imc(75, 175), 24.5);
+  assert.equal(L.imc(90, 175), 29.4);
+  assert.equal(L.imc(0, 175), null);
+  assert.equal(L.classificaImc(17.2).chave, 'abaixo');
+  assert.equal(L.classificaImc(22.5).chave, 'normal');
+  assert.equal(L.classificaImc(22.5).acima, false);
+  assert.equal(L.classificaImc(27.0).chave, 'sobrepeso');
+  assert.equal(L.classificaImc(27.0).acima, true);
+  assert.equal(L.classificaImc(32.0).chave, 'obesidade1');
+  assert.deepEqual(L.faixaSaudavelKg(180), { min: 59.9, max: 80.7 });
+  assert.deepEqual(L.distanciaFaixaKg(85, 180), { direcao: 'acima', delta: 4.3, alvo: 80.7 });
+  assert.deepEqual(L.distanciaFaixaKg(75, 180), { direcao: 'dentro', delta: 0, alvo: 75 });
+  const ps = [
+    { id: '1', dia: '2026-12-01', kg: 84, criadoEm: 1 },
+    { id: '2', dia: '2026-12-20', kg: 82.5, criadoEm: 2 },
+    { id: '3', dia: '2026-12-27', kg: 81.8, criadoEm: 3 },
+  ];
+  assert.equal(L.variacaoPeso(ps, 7, '2026-12-27').delta, -0.7);
+  assert.equal(L.variacaoPeso(ps, 30, '2026-12-27').delta, -2.2);
+});
+
+test('1RM estimado e calculadora de anilhas', () => {
+  assert.equal(L.umRm(100, 1), 100);
+  assert.equal(L.umRm(80, 10), 106.7);
+  assert.equal(L.umRm(80, 20), null);
+  const a = L.calculaAnilhas(85, 20);
+  assert.equal(a.porLado, 32.5);
+  assert.deepEqual(a.placas, [{ kg: 20, qtd: 1 }, { kg: 10, qtd: 1 }, { kg: 2.5, qtd: 1 }]);
+  assert.equal(a.resto, 0);
+  assert.equal(L.calculaAnilhas(15, 20).menorQueBarra, true);
 });
 
 test('busca ignora acento e acha pelo apelido', () => {
@@ -73,13 +113,16 @@ test('texto da meta por tipo', () => {
   assert.equal(t('leg-press', { reps: '15', series: 4 }), '4 × 15');
 });
 
-test('sugestão usa a última vez, depois a série de agora', () => {
+test('sugestão usa a última vez, inclusive para cardio', () => {
   const ex = POR_ID.get('leg-press'), it = item('leg-press', [], { series: 3, reps: '10-12', kg: 80 });
   assert.deepEqual(L.sugestao(it, ex, null), { kg: 80, reps: 12 });
   const u = L.ultimaVez([sessao('a', '2027-01-04', [item('leg-press', [serie(100, 12), serie(100, 10), serie(90, 10)])])], 'leg-press');
   assert.deepEqual(L.sugestao(it, ex, u), { kg: 100, reps: 12 });
   it.series.push(serie(110, 9));
   assert.deepEqual(L.sugestao(it, ex, u), { kg: 110, reps: 10 });
+  const cardioEx = POR_ID.get('esteira'), cardioIt = item('esteira', [], { series: 1, min: 20 });
+  const uCardio = { series: [{ min: 30, km: 4.5 }] };
+  assert.deepEqual(L.sugestao(cardioIt, cardioEx, uCardio), { min: 30, km: 4.5 });
 });
 
 test('última vez pula a sessão atual e as sem série', () => {
@@ -109,11 +152,14 @@ test('um dia amarelo por semana: o que bate a meta', () => {
   assert.deepEqual([...L.diasDeMeta(ss, 0)], []);
 });
 
-test('recorde precisa de histórico e de carga maior', () => {
-  const a = sessao('a', '2027-01-04', [item('hack', [serie(40, 12)])]);
-  const b = sessao('b', '2027-01-06', [item('hack', [serie(45, 8)]), item('leg-press', [serie(200, 8)])]);
+test('recorde precisa de histórico e cobre carga, peso corporal e tempo', () => {
+  const a = sessao('a', '2027-01-04', [item('hack', [serie(40, 12)]), item('prancha', [{ seg: 45 }])]);
+  const b = sessao('b', '2027-01-06', [item('hack', [serie(45, 8)]), item('leg-press', [serie(200, 8)]), item('prancha', [{ seg: 60 }])]);
   assert.deepEqual(L.recordes(a, [a, b]), []);
-  assert.deepEqual(L.recordes(b, [a, b]), ['hack']);
+  assert.deepEqual(L.recordes(b, [a, b]), ['hack', 'prancha']);
+  const prs = L.melhoresRecordes([a, b]);
+  assert.equal(prs.find(p => p.ex === 'hack').valor, 45);
+  assert.equal(prs.find(p => p.ex === 'prancha').valor, 60);
 });
 
 test('sequência: semana atual incompleta não quebra', () => {
@@ -127,7 +173,7 @@ test('sequência: semana atual incompleta não quebra', () => {
 
 test('semanas na meta contam no ano certo', () => {
   const ss = ['2026-12-28', '2026-12-30', '2027-01-04', '2027-01-06', '2027-01-11'].map((d, i) => sessao('s' + i, d));
-  assert.equal(L.semanasNaMeta(ss, 2, 2027), 1); // 28/12 a 3/1 tem a quinta em 2026
+  assert.equal(L.semanasNaMeta(ss, 2, 2027), 1);
   assert.equal(L.semanasNaMeta(ss, 2, 2026), 1);
   assert.equal(L.semanasNaMeta(ss, 0, 2027), 0);
 });
@@ -169,9 +215,12 @@ test('séries por músculo e duração média ignoram o que não vale', () => {
   assert.equal(L.duracaoMedia([]), null);
 });
 
-test('backup inválido é recusado com motivo', () => {
+test('backup v1 e v2: inválido é recusado com motivo', () => {
   const ok = { app: 'no-gas', versao: 1, plano: L.fichaVazia(), sessoes: [sessao('a', '2027-01-04', [item('hack', [serie(40, 12)])])], fotos: [] };
   assert.equal(L.confereBackup(ok), null);
+  const ok2 = { ...ok, versao: 2, corpo: { alturaCm: 178, metaKg: 75 }, pesagens: [{ id: 'p1', dia: '2026-12-27', kg: 80.5, obs: '' }] };
+  assert.equal(L.confereBackup(ok2), null);
+  assert.match(L.confereBackup({ ...ok2, pesagens: [{ id: 1 }] }), /pesagens/);
   assert.match(L.confereBackup({}), /não é uma cópia/);
   assert.match(L.confereBackup(null), /não é uma cópia/);
   assert.match(L.confereBackup({ ...ok, versao: 9 }), /mais nova/);

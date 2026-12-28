@@ -1,14 +1,21 @@
-// Estado do app + ações. As telas leem de E e chamam as ações; cada ação grava e avisa.
+// Estado do app + ações. As telas leem de E e chamam as ações; cada ação grava localmente e sincroniza na nuvem.
 import * as db from './db.js';
 import * as L from './logica.js';
+import * as N from './nuvem.js';
 import { EXERCICIOS } from './dados/exercicios.js';
 
 const PADRAO = { meta: null, som: true, vibra: true, tela: true, tema: 'auto', instalarVisto: false };
+const CORPO_PADRAO = { alturaCm: null, metaKg: null };
+
 export const E = {
   pronto: false, guarda: true, hoje: L.iso(new Date()),
   plano: L.fichaVazia(), ajustes: { ...PADRAO }, regs: {}, meus: {}, sessoes: [], fotos: new Map(),
+  corpo: { ...CORPO_PADRAO }, pesagens: [],
+  conta: null,
+  nuvem: { ativo: false, estado: 'desconectado', erro: '', bloqueadoPopup: false },
   descanso: null, segura: null, aviso: null, versaoNova: false,
 };
+
 const ouvintes = new Set();
 export const assina = f => { ouvintes.add(f); return () => ouvintes.delete(f); };
 export const muda = () => { for (const f of ouvintes) f(); };
@@ -25,25 +32,142 @@ export function avisa(texto, acao) {
 export const fechaAviso = () => { clearTimeout(sumir); E.aviso = null; muda(); };
 const falhou = e => { console.error(e); avisa(e?.name === 'QuotaExceededError' ? 'O celular está sem espaço: isso não foi salvo.' : 'Não consegui salvar. Tente de novo.'); };
 
-/* ---------- gravação ---------- */
-const guardaKV = k => db.grava('kv', E[k], k).catch(falhou);
-export const guardaSessao = s => db.grava('sessoes', s, undefined).catch(falhou);
+/* ---------- gravação local + nuvem ---------- */
+let timerConfig = 0;
+function agendaConfigNuvem() {
+  if (!E.conta) return;
+  clearTimeout(timerConfig);
+  timerConfig = setTimeout(() => N.salvaConfigNuvem(E), 350);
+}
+
+const guardaKV = (k, sincroniza = true) => {
+  db.grava('kv', E[k], k).catch(falhou);
+  if (sincroniza && ['plano', 'ajustes', 'regs', 'meus', 'corpo'].includes(k)) agendaConfigNuvem();
+};
+export const guardaSessao = s => {
+  s.updatedAt = Date.now();
+  db.grava('sessoes', s, undefined).catch(falhou);
+  N.salvaSessaoNuvem(s);
+};
+const guardaPesagens = () => db.grava('kv', E.pesagens, 'pesagens').catch(falhou);
 
 export async function carrega() {
   E.guarda = await db.abre();
   try {
-    const [plano, ajustes, regs, meus, descanso, sessoes, fotos] = await Promise.all([
-      db.le('kv', 'plano'), db.le('kv', 'ajustes'), db.le('kv', 'regs'), db.le('kv', 'meus'), db.le('kv', 'descanso'), db.todos('sessoes'), db.chaves('fotos'),
+    const [plano, ajustes, regs, meus, descanso, corpo, pesagens, sessoes, fotos] = await Promise.all([
+      db.le('kv', 'plano'), db.le('kv', 'ajustes'), db.le('kv', 'regs'), db.le('kv', 'meus'),
+      db.le('kv', 'descanso'), db.le('kv', 'corpo'), db.le('kv', 'pesagens'),
+      db.todos('sessoes'), db.chaves('fotos'),
     ]);
     if (plano) E.plano = plano;
     E.ajustes = { ...PADRAO, ...ajustes };
-    E.regs = regs ?? {}; E.meus = meus ?? {}; E.sessoes = sessoes ?? [];
+    E.regs = regs ?? {}; E.meus = meus ?? {};
+    E.corpo = { ...CORPO_PADRAO, ...corpo };
+    E.pesagens = Array.isArray(pesagens) ? pesagens : [];
+    E.sessoes = sessoes ?? [];
     E.fotos = new Map((fotos ?? []).map(k => [k, null]));
     if (descanso && Date.now() - descanso.ate < 6e5) E.descanso = descanso;
   } catch (e) { falhou(e); }
   E.pronto = true;
   viraDia();
 }
+
+/** Inicia conexão com Firebase Auth / Firestore sem travar o uso offline */
+export function iniciaConta(aoTema) {
+  return new Promise(resolve => {
+    let resolveu = false;
+    const termina = () => { if (!resolveu) { resolveu = true; resolve(); } };
+    const t = setTimeout(termina, 1800);
+    N.iniciaNuvem({
+      aoPronto: () => { clearTimeout(t); E.nuvem.ativo = true; muda(); termina(); },
+      aoConta: conta => {
+        E.conta = conta;
+        E.nuvem.erro = '';
+        E.nuvem.bloqueadoPopup = false;
+        E.nuvem.estado = conta ? 'sincronizando' : 'desconectado';
+        muda();
+      },
+      aoEstado: estado => { E.nuvem.estado = estado; E.nuvem.erro = ''; muda(); },
+      aoErro: erro => { E.nuvem.estado = 'erro'; E.nuvem.erro = erro; muda(); },
+      pegaLocal: () => ({ plano: E.plano, ajustes: E.ajustes, regs: E.regs, meus: E.meus, corpo: E.corpo, sessoes: E.sessoes, pesagens: E.pesagens }),
+      aplicaConfig: cfg => {
+        if (cfg.plano) { E.plano = cfg.plano; guardaKV('plano', false); }
+        if (cfg.ajustes) { E.ajustes = { ...PADRAO, ...cfg.ajustes }; guardaKV('ajustes', false); aoTema?.(); }
+        if (cfg.regs) { E.regs = cfg.regs; guardaKV('regs', false); }
+        if (cfg.meus) { E.meus = cfg.meus; guardaKV('meus', false); }
+        if (cfg.corpo) { E.corpo = { ...CORPO_PADRAO, ...cfg.corpo }; guardaKV('corpo', false); }
+        muda();
+      },
+      mesclaSessoes: lista => {
+        const m = new Map(E.sessoes.map(s => [s.id, s]));
+        for (const s of lista) {
+          const cur = m.get(s.id);
+          if (!cur || (s.updatedAt ?? 0) >= (cur.updatedAt ?? 0)) {
+            m.set(s.id, s);
+            db.grava('sessoes', s, undefined).catch(falhou);
+          }
+        }
+        E.sessoes = [...m.values()];
+        muda();
+      },
+      substituiSessoes: lista => {
+        const antigos = new Set(E.sessoes.map(s => s.id));
+        const novos = new Set(lista.map(s => s.id));
+        for (const id of antigos) if (!novos.has(id)) db.apaga('sessoes', id).catch(falhou);
+        for (const s of lista) db.grava('sessoes', s, undefined).catch(falhou);
+        E.sessoes = lista;
+        muda();
+      },
+      mesclaPesagens: lista => {
+        const m = new Map(E.pesagens.map(p => [p.id, p]));
+        for (const p of lista) {
+          const cur = m.get(p.id);
+          if (!cur || (p.updatedAt ?? 0) >= (cur.updatedAt ?? 0)) m.set(p.id, p);
+        }
+        E.pesagens = [...m.values()];
+        guardaPesagens();
+        muda();
+      },
+      substituiPesagens: lista => {
+        E.pesagens = lista;
+        guardaPesagens();
+        muda();
+      },
+    }).then(ok => {
+      if (!ok) { clearTimeout(t); E.nuvem.ativo = false; termina(); }
+    }).catch(() => {
+      clearTimeout(t); E.nuvem.ativo = false; termina();
+    });
+  });
+}
+
+export async function entrarComGoogle() {
+  E.nuvem.erro = '';
+  E.nuvem.bloqueadoPopup = false;
+  muda();
+  const r = await N.entrarGoogle();
+  if (r.erro) {
+    E.nuvem.erro = r.erro;
+    E.nuvem.bloqueadoPopup = Boolean(r.bloqueadoPopup);
+    muda();
+    avisa(r.erro);
+    return false;
+  }
+  if (r.ok) avisa('Conta Google conectada');
+  return true;
+}
+
+export async function sairDaConta() {
+  await N.sairGoogle();
+  E.conta = null;
+  E.nuvem.estado = 'desconectado';
+  E.nuvem.erro = '';
+  avisa('Você saiu da conta. Seus dados continuam neste aparelho.');
+}
+
+export const urlParaAbrir = N.urlStandalone;
+export const emIframe = N.emIframe;
+
 /** Vira o dia com o app aberto e fecha treino esquecido em outro dia */
 export function viraDia() {
   E.hoje = L.iso(new Date());
@@ -63,36 +187,98 @@ export function sessaoDeHoje() {
   return L.emAberto(E.sessoes, E.hoje, Date.now()) ?? L.ordenadas(E.sessoes.filter(s => s.dia === E.hoje)).at(-1) ?? null;
 }
 
+/* ---------- peso e IMC ---------- */
+export function ajustaCorpo(patch) {
+  E.corpo = { ...E.corpo, ...patch };
+  guardaKV('corpo');
+  pedeGuardar();
+  muda();
+}
+export function registraPesagem({ dia, kg, obs = '' }) {
+  const agora = Date.now();
+  const p = { id: uid(), dia: dia || E.hoje, kg: Math.round(kg * 10) / 10, obs: obs.trim().slice(0, 120), criadoEm: agora, updatedAt: agora };
+  E.pesagens = [...E.pesagens, p];
+  guardaPesagens();
+  N.salvaPesagemNuvem(p);
+  pedeGuardar();
+  avisa(`Peso registrado: ${L.mostra(p.kg, 1)} kg`);
+  return p;
+}
+export function editaPesagem(id, patch) {
+  const p = E.pesagens.find(x => x.id === id);
+  if (!p) return;
+  if (patch.dia) p.dia = patch.dia;
+  if (patch.kg != null) p.kg = Math.round(patch.kg * 10) / 10;
+  if (patch.obs != null) p.obs = patch.obs.trim().slice(0, 120);
+  p.updatedAt = Date.now();
+  guardaPesagens();
+  N.salvaPesagemNuvem(p);
+  muda();
+}
+export function apagaPesagem(p) {
+  E.pesagens = E.pesagens.filter(x => x.id !== p.id);
+  guardaPesagens();
+  N.apagaPesagemNuvem(p.id);
+  avisa('Pesagem apagada', {
+    nome: 'Desfazer',
+    faz() {
+      E.pesagens = [...E.pesagens, p];
+      guardaPesagens();
+      N.salvaPesagemNuvem(p);
+      muda();
+    },
+  });
+}
+
 /* ---------- check-in ---------- */
 export function fazCheckin(dia) {
   const d = dia == null ? null : E.plano.dias[dia];
   const s = {
-    id: uid(), dia: E.hoje, inicio: Date.now(), fim: null, diaFicha: dia,
+    id: uid(), dia: E.hoje, inicio: Date.now(), fim: null, manual: false, diaFicha: dia,
     nome: d ? L.nomeDoDia(d, E.meus) : 'Treino livre',
     itens: d ? d.itens.map(paraTreino) : [],
+    updatedAt: Date.now(),
   };
   E.sessoes.push(s); guardaSessao(s); pedeGuardar(); muda();
   return s;
 }
 const paraTreino = ({ k, ex, ...alvo }) => ({ k, ex, alvo: { ...alvo }, series: [] });
 export function apagaSessao(s, texto) {
-  E.sessoes = E.sessoes.filter(x => x !== s); db.apaga('sessoes', s.id).catch(falhou);
+  E.sessoes = E.sessoes.filter(x => x !== s);
+  db.apaga('sessoes', s.id).catch(falhou);
+  N.apagaSessaoNuvem(s.id);
   paraDescanso();
   avisa(texto, { nome: 'Desfazer', faz() { E.sessoes.push(s); guardaSessao(s); muda(); } });
 }
 export function conclui(s) { s.fim = Date.now(); guardaSessao(s); paraDescanso(); }
 export function reabre(s) { s.fim = null; guardaSessao(s); muda(); }
-export function registraDia(dia) {
-  const d = E.plano.dias[L.diaDaSemana(dia)], t = L.deIso(dia).getTime();
-  const s = { id: uid(), dia, inicio: t, fim: t, manual: true, diaFicha: null, nome: L.nomeDoDia(d, E.meus) || 'Treino', itens: [] };
+export function registraDia(dia, diaFicha = null) {
+  const idx = diaFicha ?? L.diaDaSemana(dia);
+  const d = E.plano.dias[idx], t = L.deIso(dia).getTime();
+  const s = {
+    id: uid(), dia, inicio: t, fim: t, manual: true, diaFicha: null,
+    nome: L.nomeDoDia(d, E.meus) || 'Treino',
+    itens: [],
+    updatedAt: Date.now(),
+  };
   E.sessoes.push(s); guardaSessao(s);
-  avisa(`Treino de ${L.dataCurta(dia)} marcado`, { nome: 'Desfazer', faz() { E.sessoes = E.sessoes.filter(x => x !== s); db.apaga('sessoes', s.id).catch(falhou); muda(); } });
+  avisa(`Treino de ${L.dataCurta(dia)} marcado`, {
+    nome: 'Desfazer',
+    faz() { E.sessoes = E.sessoes.filter(x => x !== s); db.apaga('sessoes', s.id).catch(falhou); N.apagaSessaoNuvem(s.id); muda(); },
+  });
+  return s;
 }
 
 /* ---------- séries ---------- */
-export function fazSerie(s, it, v, ultimaDoTreino) {
-  it.series.push({ ...v, em: Date.now() }); guardaSessao(s);
-  if (it.alvo.desc > 0 && !ultimaDoTreino) comecaDescanso(it.alvo.desc); else paraDescanso();
+export function fazSerie(s, it, v, ultimaDoTreino, comDescanso = true) {
+  it.series.push({ ...v, em: Date.now() });
+  if (s.manual) s.manual = false;
+  guardaSessao(s);
+  if (comDescanso) {
+    if (it.alvo.desc > 0 && !ultimaDoTreino) comecaDescanso(it.alvo.desc); else paraDescanso();
+  } else {
+    muda();
+  }
 }
 export function mudaSerie(s, it, i, v) { it.series[i] = { ...it.series[i], ...v }; guardaSessao(s); muda(); }
 export function tiraSerie(s, it, i) {
@@ -104,7 +290,6 @@ export function trocaNoTreino(s, it, id) {
   const i = s.itens.indexOf(it), velho = ex(it.ex), novo = ex(id);
   const alvo = velho.tipo === novo.tipo ? { ...it.alvo, kg: null, obs: '' } : paraTreino(L.itemNovo(novo, it.k)).alvo;
   const n = { k: uid(), ex: id, alvo, series: [] };
-  // se já fez alguma série no antigo, ele fica no histórico e o novo entra logo depois
   if (it.series.length) { const antes = it.alvo.series; it.alvo.series = it.series.length; s.itens.splice(i + 1, 0, n); n.alvo.series = Math.max(1, antes - it.series.length); }
   else s.itens[i] = n;
   guardaSessao(s); muda();
@@ -116,12 +301,12 @@ export function tiraDoTreino(s, it) {
 }
 
 /* ---------- descanso e tempo parado ---------- */
-export function comecaDescanso(seg) { E.descanso = { ate: Date.now() + seg * 1000, total: seg, tocou: false }; guardaKV('descanso'); muda(); }
+export function comecaDescanso(seg) { E.descanso = { ate: Date.now() + seg * 1000, total: seg, tocou: false }; guardaKV('descanso', false); muda(); }
 export function mexeDescanso(d) {
   const r = E.descanso; if (!r) return;
-  r.ate = Math.max(Date.now(), r.ate + d * 1000); r.total = Math.max(r.total, (r.ate - Date.now()) / 1000); r.tocou = false; guardaKV('descanso'); muda();
+  r.ate = Math.max(Date.now(), r.ate + d * 1000); r.total = Math.max(r.total, (r.ate - Date.now()) / 1000); r.tocou = false; guardaKV('descanso', false); muda();
 }
-export function paraDescanso() { if (E.descanso) { E.descanso = null; guardaKV('descanso'); } muda(); }
+export function paraDescanso() { if (E.descanso) { E.descanso = null; guardaKV('descanso', false); } muda(); }
 
 /* ---------- ficha ---------- */
 export const guardaPlano = () => { guardaKV('plano'); pedeGuardar(); muda(); };
@@ -194,7 +379,12 @@ const paraB64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i =
 const deB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0)).buffer;
 export async function montaBackup() {
   const fotos = (await db.todos('fotos')).map(f => ({ ex: f.ex, tipo: f.tipo, em: f.em, b64: paraB64(f.buf), mini: paraB64(f.mini) }));
-  return new File([JSON.stringify({ app: 'no-gas', versao: 1, em: new Date().toISOString(), plano: E.plano, ajustes: E.ajustes, regs: E.regs, meus: E.meus, sessoes: E.sessoes, fotos })], `no-gas-${E.hoje}.json`, { type: 'application/json' });
+  return new File([JSON.stringify({
+    app: 'no-gas', versao: 2, em: new Date().toISOString(),
+    plano: E.plano, ajustes: E.ajustes, regs: E.regs, meus: E.meus,
+    corpo: E.corpo, pesagens: E.pesagens,
+    sessoes: E.sessoes, fotos,
+  })], `no-gas-${E.hoje}.json`, { type: 'application/json' });
 }
 export async function leBackup(arquivo) {
   let j; try { j = JSON.parse(await arquivo.text()); } catch { return { erro: 'Este arquivo não é uma cópia do No Gás.' }; }
@@ -202,16 +392,25 @@ export async function leBackup(arquivo) {
   return erro ? { erro } : { j };
 }
 export async function aplicaBackup(j) {
-  const kv = { plano: j.plano, ajustes: { ...PADRAO, ...j.ajustes }, regs: j.regs ?? {}, meus: j.meus ?? {}, descanso: null };
+  const kv = {
+    plano: j.plano, ajustes: { ...PADRAO, ...j.ajustes }, regs: j.regs ?? {}, meus: j.meus ?? {},
+    corpo: { ...CORPO_PADRAO, ...j.corpo }, pesagens: Array.isArray(j.pesagens) ? j.pesagens : [],
+    descanso: null,
+  };
   const fotos = j.fotos.map(f => ({ ex: f.ex, tipo: f.tipo, em: f.em ?? 0, buf: deB64(f.b64), mini: deB64(f.mini ?? f.b64) }));
   await db.substitui({ kv, sessoes: j.sessoes, fotos });
   for (const id of E.fotos.keys()) esquece(id);
   Object.assign(E, kv, { sessoes: j.sessoes, fotos: new Map(fotos.map(f => [f.ex, f.em])) });
+  N.substituiTudoNuvem(E);
   viraDia();
 }
 export async function apagaTudo() {
   await db.substitui({ kv: {}, sessoes: [], fotos: [] });
   for (const id of E.fotos.keys()) esquece(id);
-  Object.assign(E, { plano: L.fichaVazia(), ajustes: { ...PADRAO }, regs: {}, meus: {}, sessoes: [], fotos: new Map(), descanso: null });
+  Object.assign(E, {
+    plano: L.fichaVazia(), ajustes: { ...PADRAO }, regs: {}, meus: {},
+    corpo: { ...CORPO_PADRAO }, pesagens: [], sessoes: [], fotos: new Map(), descanso: null,
+  });
+  N.substituiTudoNuvem(E);
   muda();
 }

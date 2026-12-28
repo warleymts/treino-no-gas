@@ -1,48 +1,44 @@
 # No Gás
 
-Check-in e ficha de treino no celular. O check-in abre o gás e libera a ficha do dia; cada exercício mostra o boneco fazendo o movimento ao lado da foto da máquina da sua academia; cada treino pinta um azulejo no mural do ano.
-
-## Instalar no iPhone
-
-1. Abra `https://warleymts.github.io/treino-no-gas/` no **Safari**.
-2. Toque em **Compartilhar**. Se não achar, toque antes em **•••**.
-3. Escolha **Adicionar à Tela de Início**, deixe **Abrir como app web** ligado e toque em **Adicionar**.
-4. Abra o **No Gás** pelo ícone, com internet na primeira vez, e deixe aberto até **Ajustes** mostrar “Pronto” em **Sem internet**.
-
-Instale **antes** de montar a ficha: no iPhone, o app instalado guarda os dados separado do Safari.
+Check-in, ficha de treino e acompanhamento de peso/IMC no celular. O check-in abre o registro de gás e libera a ficha do dia; cada exercício mostra o boneco animado ao lado da foto da máquina da sua academia; cada treino pinta um azulejo no mural do ano.
 
 ## Como usar
 
-- **Ficha:** monte cada dia da semana com os exercícios que quiser, ou comece por um modelo e troque o que precisar. Dá para mudar séries, repetições, carga, descanso e a ordem.
-- **Hoje:** faça o check-in para liberar a ficha. Em cada série, confira a carga e as repetições e toque em “série feita”; o descanso começa sozinho. Máquina ocupada? Toque em **•••** e troque só naquele dia.
-- **Máquinas:** 158 exercícios com busca por nome, apelido ou músculo. Tire a foto da máquina, anote a regulagem e crie os que faltarem.
-- **Painel:** o mural do mês, semanas na meta, evolução de carga e séries por músculo.
+- **Hoje:** abertura com tela **Wakening**, saudação personalizada ao entrar com Google, check-in para liberar a ficha e cartão compartilhável **"Tá pago!"** no fim do treino.
+- **Treino:** cronômetro geral do treino, séries com descanso automático, **1RM estimado**, **calculadora de anilhas por lado** e troca rápida de exercício caso a máquina esteja ocupada.
+- **Ficha:** monte cada dia da semana ou comece por um modelo. Troque séries, repetições, carga, descanso e ordem (com **Desfazer**).
+- **Máquinas:** 158 exercícios com busca sem acento ou por apelido, foto da sua academia, regulagem, melhor marca e 1RM estimado.
+- **Peso:** acompanhe seu peso, informe sua altura e meta opcional, veja no **manômetro de IMC** (OMS) se está na faixa saudável ou acima do peso, quanto falta para a faixa ideal e o gráfico de evolução.
+- **Painel:** mural do mês, semanas na meta, recordes pessoais (PRs), histórico filtrável com edição de treinos passados, evolução e séries por músculo.
 
-## Seus dados
+## Conta Google e seus dados
 
-Ficha, treinos e fotos ficam **só no seu aparelho**. Nada é enviado para a internet nem para este repositório, e as fotos perdem a localização gravada pela câmera. Em troca, se o app for apagado, os dados vão junto: use **Ajustes → Guardar cópia** de vez em quando e salve o arquivo no app Arquivos ou no iCloud.
+Você pode usar o **No Gás** imediatamente sem conta (tudo salvo no aparelho via IndexedDB) ou entrar com sua **conta Google** (Firebase Auth + Firestore) para sincronizar ficha, treinos, regulagens, exercícios próprios e pesagens entre dispositivos. As fotos das máquinas continuam salvas localmente (sem metadados de localização) e entram na **Cópia de segurança** em JSON em **Ajustes**.
 
-O bipe do descanso não toca com o iPhone no modo silencioso, e sites não podem fazer o iPhone vibrar.
+## Instalar no iPhone
 
-## Publicar
+1. Abra o endereço do app no **Safari**.
+2. Toque em **Compartilhar** (ou **•••** → **Compartilhar**).
+3. Escolha **Adicionar à Tela de Início**, deixe **Abrir como app web** ligado e toque em **Adicionar**.
+4. Abra o **No Gás** pelo ícone com internet na primeira vez para guardar os desenhos offline.
 
-É um site estático, sem etapa de build. No GitHub: **Settings → Pages → Deploy from a branch → `main` / `(root)` → Save**. O endereço fica pronto em alguns minutos. A cada mudança publicada, o app se atualiza sozinho e avisa.
-
-## Mexer no código
+## Rodar e testar
 
 ```sh
-npm run dev   # abre em http://localhost:8080 (usa o Python 3)
-npm test      # confere as regras e os arquivos (Node 22 ou mais novo)
+npm run dev   # sobe o servidor em http://localhost:8080 (Node 22+)
+npm test      # roda os testes de regras e integridade dos arquivos
 ```
 
 | Onde | O que tem |
 | --- | --- |
+| `server.mjs` | servidor estático leve para Cloud Run e ambiente local |
 | `js/dados/` | catálogo de exercícios e modelos de ficha |
-| `js/logica.js` | regras: datas, sugestão de carga, recordes, meta |
-| `js/estado.js`, `js/db.js` | estado do app e gravação no aparelho (IndexedDB) |
-| `js/telas/` | uma tela por arquivo |
-| `sw.js`, `arquivos.json` | funcionamento sem internet; arquivo novo precisa entrar na lista `arquivos.json`, e desenho alterado precisa mudar de nome |
+| `js/logica.js` | regras puras: datas, saudação, IMC/peso, 1RM, anilhas, recordes, backup |
+| `js/nuvem.js` | Firebase Auth (Google Sign-In) e sincronização Firestore |
+| `js/estado.js`, `js/db.js` | estado do app e gravação local (IndexedDB) |
+| `js/telas/` | telas do app (incluindo `peso.js`) |
+| `sw.js`, `arquivos.json` | modo offline e atualização automática |
 
 ## Créditos
 
-Os bonecos vêm do Everkinetic (CC BY-SA 4.0). Detalhes e licenças em [CREDITOS.md](CREDITOS.md).
+Os bonecos vêm do Everkinetic (CC BY-SA 4.0). Detalhes e licenças em [CREDITOS.md](CREDITOS.md) e [js/vendor/LICENCAS.txt](js/vendor/LICENCAS.txt).

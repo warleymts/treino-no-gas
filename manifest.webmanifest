@@ -1,16 +1,21 @@
 {
-  "name": "No Gás: check-in e ficha de treino",
+  "name": "No Gás: check-in, treino e peso",
   "short_name": "No Gás",
   "lang": "pt-BR",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#101c4f",
+  "theme_color": "#101c4f",
   "icons": [
     { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "icones/mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Treino de hoje", "short_name": "Hoje", "url": "./#hoje" },
+    { "name": "Registrar peso", "short_name": "Peso", "url": "./#peso" },
+    { "name": "Painel do ano", "short_name": "Painel", "url": "./#painel" }
   ]
 }

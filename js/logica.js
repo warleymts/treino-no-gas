@@ -18,6 +18,13 @@ export const dataLonga = s => { const d = deIso(s); return `${DIAS[diaDaSemana(s
 export const dataCurta = s => { const d = deIso(s); return `${d.getDate()}/${d.getMonth() + 1}`; };
 export const hora = ts => { const d = new Date(ts); return `${d.getHours()}:${p2(d.getMinutes())}`; };
 
+/** Saudação pela hora do dia, usando o primeiro nome quando disponível */
+export function saudacao(nome = '', horaAtual = new Date().getHours()) {
+  const base = horaAtual >= 5 && horaAtual < 12 ? 'Bom dia' : horaAtual >= 12 && horaAtual < 18 ? 'Boa tarde' : 'Boa noite';
+  const primeiro = String(nome ?? '').trim().split(/\s+/)[0];
+  return primeiro ? `${base}, ${primeiro}` : base;
+}
+
 /** Semanas do mês (segunda a domingo); null fora do mês. mes: 0 a 11 */
 export function gradeDoMes(ano, mes) {
   const n = new Date(ano, mes + 1, 0).getDate();
@@ -51,6 +58,84 @@ export function faixa(t) {
   return [Math.min(a, b), Math.max(a, b)];
 }
 export const passoKg = (equip, kg) => equip === 'h' ? (kg != null && kg >= 10 ? 2 : 1) : equip === 'm' ? 5 : equip === 'p' ? 2.5 : 2;
+
+/* ---------- peso e IMC (OMS) ---------- */
+/** IMC = peso(kg) / altura(m)^2, arredondado em 1 casa */
+export function imc(kg, alturaCm) {
+  if (!(kg > 0 && alturaCm >= 50 && alturaCm <= 260)) return null;
+  const m = alturaCm / 100;
+  return Math.round((kg / (m * m)) * 10) / 10;
+}
+
+/** Classificação clara segundo a OMS (responde se está acima do peso ou não) */
+export function classificaImc(v) {
+  if (v == null || !Number.isFinite(v) || v <= 0) return null;
+  if (v < 18.5) return { chave: 'abaixo', rotulo: 'Abaixo do peso', detalhe: 'IMC abaixo de 18,5', acima: false, estado: 'aviso' };
+  if (v < 25) return { chave: 'normal', rotulo: 'Peso saudável', detalhe: 'Dentro da faixa ideal (18,5 a 24,9)', acima: false, estado: 'ok' };
+  if (v < 30) return { chave: 'sobrepeso', rotulo: 'Acima do peso', detalhe: 'Sobrepeso (IMC 25 a 29,9)', acima: true, estado: 'aviso' };
+  if (v < 35) return { chave: 'obesidade1', rotulo: 'Acima do peso', detalhe: 'Obesidade grau I (IMC 30 a 34,9)', acima: true, estado: 'perigo' };
+  if (v < 40) return { chave: 'obesidade2', rotulo: 'Acima do peso', detalhe: 'Obesidade grau II (IMC 35 a 39,9)', acima: true, estado: 'perigo' };
+  return { chave: 'obesidade3', rotulo: 'Acima do peso', detalhe: 'Obesidade grau III (IMC 40 ou mais)', acima: true, estado: 'perigo' };
+}
+
+/** Faixa de peso saudável (IMC 18,5 a 24,9) para a altura em cm */
+export function faixaSaudavelKg(alturaCm) {
+  if (!(alturaCm >= 50 && alturaCm <= 260)) return null;
+  const m2 = (alturaCm / 100) ** 2;
+  return { min: Math.round(18.5 * m2 * 10) / 10, max: Math.round(24.9 * m2 * 10) / 10 };
+}
+
+/** Quanto falta (em kg) para entrar na faixa saudável */
+export function distanciaFaixaKg(kg, alturaCm) {
+  const f = faixaSaudavelKg(alturaCm);
+  if (!f || !(kg > 0)) return null;
+  if (kg > f.max) return { direcao: 'acima', delta: Math.round((kg - f.max) * 10) / 10, alvo: f.max };
+  if (kg < f.min) return { direcao: 'abaixo', delta: Math.round((f.min - kg) * 10) / 10, alvo: f.min };
+  return { direcao: 'dentro', delta: 0, alvo: kg };
+}
+
+export const pesagensOrdenadas = ps => [...(ps ?? [])].sort((a, b) => a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : (a.criadoEm ?? 0) - (b.criadoEm ?? 0));
+
+/** Evolução de peso (um ponto por dia, pegando o último registro daquele dia) */
+export function evolucaoPeso(ps) {
+  const porDia = new Map();
+  for (const p of pesagensOrdenadas(ps)) if (p.kg > 0) porDia.set(p.dia, p.kg);
+  return [...porDia.entries()].map(([dia, v]) => ({ dia, v }));
+}
+
+/** Variação em kg nos últimos N dias (compara o mais recente com o registro de referência no período) */
+export function variacaoPeso(ps, dias, hoje) {
+  const pts = evolucaoPeso(ps);
+  if (pts.length < 2) return null;
+  const ultimo = pts.at(-1);
+  const limite = somaDias(hoje ?? ultimo.dia, -dias);
+  const anteriores = pts.slice(0, -1);
+  const base = anteriores.filter(p => p.dia <= limite).at(-1) ?? anteriores.find(p => p.dia >= limite);
+  if (!base) return null;
+  return { delta: Math.round((ultimo.v - base.v) * 10) / 10, de: base.dia, ate: ultimo.dia };
+}
+
+/* ---------- força e anilhas ---------- */
+/** 1RM estimado pela fórmula de Epley (válido até 15 repetições) */
+export function umRm(kg, reps) {
+  if (!(kg > 0) || !(reps >= 1)) return null;
+  if (reps === 1) return Math.round(kg * 10) / 10;
+  if (reps > 15) return null;
+  return Math.round(kg * (1 + reps / 30) * 10) / 10;
+}
+
+/** Calcula quantas anilhas colocar de cada lado da barra */
+export function calculaAnilhas(totalKg, barraKg = 20, disponiveis = [20, 15, 10, 5, 2.5, 1.25]) {
+  if (!(totalKg > 0) || totalKg < barraKg) return { porLado: 0, placas: [], resto: 0, menorQueBarra: totalKg > 0 && totalKg < barraKg };
+  const porLado = Math.round(((totalKg - barraKg) / 2) * 100) / 100;
+  let falta = porLado;
+  const placas = [];
+  for (const p of disponiveis) {
+    const qtd = Math.floor((falta + 1e-6) / p);
+    if (qtd > 0) { placas.push({ kg: p, qtd }); falta = Math.round((falta - qtd * p) * 100) / 100; }
+  }
+  return { porLado, placas, resto: falta > 0.01 ? falta : 0, menorQueBarra: false };
+}
 
 /* ---------- exercícios ---------- */
 export const acha = (id, meus = {}) => POR_ID.get(id) ?? meus[id] ?? { id, nome: 'Exercício apagado', grupo: '', equip: 'm', tipo: 'c', semDesenho: true, quadros: 0, ajuda: [], outros: [], dicas: [] };
@@ -134,7 +219,7 @@ export function ultimaVez(ss, ex, foraDe) {
 export function sugestao(it, ex, ultima) {
   const n = it.series.length, feita = it.series.at(-1), antes = ultima?.series[Math.min(n, (ultima?.series.length ?? 1) - 1)];
   const f = faixa(it.alvo.reps);
-  if (ex.tipo === 'a') return { min: it.alvo.min ?? 20, km: null };
+  if (ex.tipo === 'a') return { min: feita?.min ?? antes?.min ?? it.alvo.min ?? 20, km: feita?.km ?? antes?.km ?? null };
   if (ex.tipo === 't') return { seg: feita?.seg ?? antes?.seg ?? it.alvo.seg ?? 30 };
   return { kg: feita?.kg ?? antes?.kg ?? it.alvo.kg ?? null, reps: antes?.reps ?? f?.[1] ?? feita?.reps ?? 12 };
 }
@@ -170,15 +255,40 @@ export function evolucao(ss, ex) {
   const usa = ex.tipo === 'r' && !comCarga ? 'reps' : null;
   return { comCarga, pontos: c.map(p => ({ dia: p.dia, v: usa ? Math.max(...p.series.map(x => x.reps || 0)) : ex.tipo === 'r' ? Math.max(...p.series.map(x => x.kg || 0)) : medida(p.series, ex) })).filter(p => p.v > 0) };
 }
-/** Exercícios em que a sessão bateu a maior carga anterior (precisa ter histórico) */
+/** Exercícios em que a sessão bateu a maior marca anterior (carga, repetições, tempo ou cardio — precisa ter histórico) */
 export function recordes(s, ss, meus) {
   const antes = ss.filter(o => o.id !== s.id && (o.dia < s.dia || (o.dia === s.dia && o.inicio < s.inicio)));
+  const vistos = new Set();
   return s.itens.filter(i => {
+    if (!i.series.length || vistos.has(i.ex)) return false;
     const ex = acha(i.ex, meus);
-    if (ex.tipo !== 'c' || !i.series.length) return false;
-    const m = Math.max(0, ...antes.flatMap(o => o.itens.filter(x => x.ex === i.ex).flatMap(x => x.series.map(y => y.kg || 0))));
-    return m > 0 && Math.max(...i.series.map(x => x.kg || 0)) > m;
+    const anteriores = antes.flatMap(o => o.itens.filter(x => x.ex === i.ex).map(x => x.series)).filter(a => a.length);
+    if (!anteriores.length) return false;
+    const atual = medida(i.series, ex);
+    const melhorAntes = Math.max(0, ...anteriores.map(a => medida(a, ex)));
+    if (melhorAntes > 0 && atual > melhorAntes) { vistos.add(i.ex); return true; }
+    return false;
   }).map(i => i.ex);
+}
+
+/** Maiores marcas pessoais (PRs) de todos os tempos por exercício */
+export function melhoresRecordes(ss, meus) {
+  const mapa = new Map();
+  for (const s of ordenadas(ss)) {
+    for (const i of s.itens) {
+      if (!i.series.length) continue;
+      const ex = acha(i.ex, meus);
+      const v = medida(i.series, ex);
+      if (!(v > 0)) continue;
+      const comCarga = i.series.some(x => x.kg > 0);
+      const melhorRm = Math.max(0, ...i.series.map(x => umRm(x.kg, x.reps) || 0));
+      const prev = mapa.get(i.ex);
+      if (!prev || v > prev.valor || (v === prev.valor && melhorRm > prev.umRm)) {
+        mapa.set(i.ex, { ex: i.ex, nome: ex.nome, valor: v, un: unidade(ex, comCarga), dia: s.dia, umRm: melhorRm || null });
+      }
+    }
+  }
+  return [...mapa.values()].sort((a, b) => b.dia.localeCompare(a.dia));
 }
 
 /* ---------- painel ---------- */
@@ -239,10 +349,12 @@ export const pedeCopia = (ss, ultima) => ss.filter(s => s.inicio > (ultima ?? 0)
 export function confereBackup(j) {
   const obj = x => x && typeof x === 'object' && !Array.isArray(x);
   if (!obj(j) || j.app !== 'no-gas') return 'Este arquivo não é uma cópia do No Gás.';
-  if (!(j.versao >= 1 && j.versao <= 1)) return 'Esta cópia é de uma versão mais nova do app. Atualize o app e tente de novo.';
+  if (!(j.versao >= 1 && j.versao <= 2)) return 'Esta cópia é de uma versão mais nova do app. Atualize o app e tente de novo.';
   if (!obj(j.plano) || !Array.isArray(j.plano.dias) || j.plano.dias.length !== 7 || !j.plano.dias.every(d => obj(d) && typeof d.nome === 'string' && Array.isArray(d.itens) && d.itens.every(i => obj(i) && typeof i.ex === 'string' && typeof i.k === 'string'))) return 'A cópia está incompleta: a ficha não abriu.';
   const serie = x => obj(x) && ['kg', 'reps', 'seg', 'min', 'km', 'em'].every(k => x[k] == null || Number.isFinite(x[k]));
   if (!Array.isArray(j.sessoes) || !j.sessoes.every(s => obj(s) && typeof s.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(s.dia) && Number.isFinite(s.inicio) && Array.isArray(s.itens) && s.itens.every(i => obj(i) && typeof i.ex === 'string' && obj(i.alvo) && Array.isArray(i.series) && i.series.every(serie)))) return 'A cópia está incompleta: o histórico não abriu.';
   if (!Array.isArray(j.fotos) || !j.fotos.every(f => obj(f) && typeof f.ex === 'string' && typeof f.b64 === 'string' && /^image\/(jpeg|png|webp)$/.test(f.tipo))) return 'A cópia está incompleta: as fotos não abriram.';
+  if (j.corpo != null && (!obj(j.corpo) || (j.corpo.alturaCm != null && !Number.isFinite(j.corpo.alturaCm)) || (j.corpo.metaKg != null && !Number.isFinite(j.corpo.metaKg)))) return 'A cópia está incompleta: os dados corporais não abriram.';
+  if (j.pesagens != null && (!Array.isArray(j.pesagens) || !j.pesagens.every(p => obj(p) && typeof p.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(p.dia) && Number.isFinite(p.kg)))) return 'A cópia está incompleta: as pesagens não abriram.';
   return null;
 }

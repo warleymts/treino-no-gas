@@ -4,7 +4,7 @@ import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha, vai } from '../nav.js';
 import { destravaSom, toque, iphone, instalado, convite, instala } from '../aparelho.js';
-import { Folha, Ico, Mini, Foto, Registro, Boca, Chama, Manometro, confirma } from '../pecas.js';
+import { Folha, Ico, Mini, Foto, Registro, Boca, Chama, Manometro, BotaoGoogle, confirma } from '../pecas.js';
 import { Escolher } from './escolher.js';
 import { MODELOS } from '../dados/modelos.js';
 const { E } = A;
@@ -12,12 +12,51 @@ const { E } = A;
 /* pedaço do cano que passa pela calha da esquerda */
 const Cano = ({ cheio, atraso = 0, children, classe = '' }) => html`<div class=${'calha ' + classe} aria-hidden=${children ? undefined : true}><span class=${'cano ' + (cheio ? 'cheio' : '')}><i style=${atraso ? `transition-delay:${atraso}ms` : ''}></i></span>${children}</div>`;
 
+let dispensouGoogle = false;
+
 export function Hoje() {
   const s = A.sessaoDeHoje();
   if (s) return s.fim == null ? html`<${Andamento} s=${s}/>` : html`<${Pago} s=${s}/>`;
   return A.diasComFicha() ? html`<${Trancado}/>` : html`<${Comeco}/>`;
 }
 const Ponteiro = () => A.meta() > 0 && html`<a href="#painel" class="ponteiro" aria-label="Ver painel"><${Manometro} n=${L.treinosNaSemana(E.sessoes, E.hoje)} meta=${A.meta()}/><small>na semana</small></a>`;
+
+const Saudacao = () => E.conta
+  ? html`<p class="saudacao"><${Chama} t=${16}/><span>${L.saudacao(E.conta.nome)}</span></p>`
+  : null;
+
+/** Card compacto no Hoje para entrar com Google sem bloquear o uso imediato */
+function ConviteGoogle() {
+  const [oculto, ocultar] = useState(dispensouGoogle);
+  if (!E.nuvem.ativo || E.conta || oculto) return null;
+  return html`
+    <${Cano}/>
+    <div class="placa faixa-google">
+      <div class="faixa-google-topo">
+        <span class="txt"><b>Entre com Google</b><small>Receba saudação com seu nome e salve treinos e peso na nuvem.</small></span>
+        <button type="button" class="so-ico" aria-label="Dispensar convite" onClick=${() => { dispensouGoogle = true; ocultar(true); }}><${Ico} n="x" t=${18}/></button>
+      </div>
+      <${BotaoGoogle} classe="bt linha compacto"/>
+    </div>`;
+}
+
+/** Resumo rápido de Peso e IMC ligado à aba Peso */
+function ResumoPeso({ cheio }) {
+  const ultima = L.pesagensOrdenadas(E.pesagens).at(-1);
+  const valorImc = ultima ? L.imc(ultima.kg, E.corpo.alturaCm) : null;
+  const cls = L.classificaImc(valorImc);
+  return html`
+    <${Cano} cheio=${cheio}/>
+    <a class="placa faixa-peso" href="#peso">
+      <${Ico} n="peso" t=${24}/>
+      <span class="txt">
+        ${ultima && cls
+          ? html`<b>${L.mostra(ultima.kg, 1)} kg · IMC ${L.mostra(valorImc, 1)}</b><small>${cls.detalhe}</small>`
+          : html`<b>Acompanhar peso e IMC</b><small>Veja se está na faixa saudável ou acima do peso</small>`}
+      </span>
+      ${cls ? html`<span class=${'selo-estado ' + cls.estado}>${cls.rotulo}</span>` : html`<${Ico} n="segue" t=${20}/>`}
+    </a>`;
+}
 
 /* ---------- antes do check-in ---------- */
 function Trancado() {
@@ -27,18 +66,20 @@ function Trancado() {
     if (abrindo !== null) return;
     destravaSom(); toque(); abre(i);
     const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setTimeout(() => A.fazCheckin(i), quieto ? 0 : Math.min(1100, 640 + E.plano.dias[i].itens.length * 35)); // espera a última figura se pintar
+    setTimeout(() => A.fazCheckin(i), quieto ? 0 : Math.min(1100, 640 + E.plano.dias[i].itens.length * 35));
   };
   const outro = async () => { const i = await abreFolha(OutroDia, { hoje: hojeI }); if (i === 'livre') { destravaSom(); A.fazCheckin(null); } else if (i != null) checkin(i); };
   if (!tem) return html`<${Descanso} hojeI=${hojeI} outro=${outro}/>`;
   const n = d.itens.length;
   return html`<section class="gas-grade">
     <${Cano} cheio classe="cabeca"/>
-    <div class="placa titulo"><div><p class="quando">${L.dataLonga(E.hoje)}</p><h1>${L.nomeDoDia(d, E.meus)}</h1><p>${n} ${n > 1 ? 'exercícios' : 'exercício'}, uns ${L.estimativa(d.itens, E.meus)} min</p></div><${Ponteiro}/></div>
+    <div class="placa titulo"><div><${Saudacao}/><p class="quando">${L.dataLonga(E.hoje)}</p><h1>${L.nomeDoDia(d, E.meus)}</h1><p>${n} ${n > 1 ? 'exercícios' : 'exercício'}, uns ${L.estimativa(d.itens, E.meus)} min</p></div><${Ponteiro}/></div>
     <${Cano} cheio=${abrindo !== null} classe="com-registro" atraso=${280}><${Registro} aberto=${abrindo !== null}/></${Cano}>
     <div class="placa acao"><button type="button" class="bt gas grande" disabled=${abrindo !== null} onClick=${() => checkin(hojeI)}>${abrindo !== null ? 'Abrindo o gás' : 'Fazer check-in'}</button></div>
     <${Cano} cheio=${abrindo !== null} atraso=${430}/>
-    <div class=${'parede tres trancada ' + (abrindo !== null ? 'abrindo' : '')}>${d.itens.map((it, i) => html`<div key=${it.k} class="azulejo" style=${`--i:${i}`}><${Mini} id=${it.ex}/></div>`)}</div>
+    <div class=${'parede tres trancada ' + (abrindo !== null ? 'abrindo' : '')}>${d.itens.map((it, i) => html`<div key=${it.k} class="azulejo" style=${`--i:${i}`}><${Mini} id=${it.ex}/><span class="nome">${A.ex(it.ex).nome}</span></div>`)}</div>
+    <${ResumoPeso} cheio=${abrindo !== null}/>
+    <${ConviteGoogle}/>
     <${Cano} cheio=${abrindo !== null} atraso=${560} classe="fim"/>
     <div class="placa"><p class="tranca"><${Ico} n="cadeado" t=${20}/>O check-in libera a ficha.</p><button type="button" class="bt linha" onClick=${outro}>Treinar outro dia</button></div>
   </section>`;
@@ -47,9 +88,11 @@ function Descanso({ hojeI, outro }) {
   const prox = [1, 2, 3, 4, 5, 6, 7].map(k => (hojeI + k) % 7).find(i => E.plano.dias[i].itens.length), d = E.plano.dias[prox], quando = (prox - hojeI + 7) % 7;
   return html`<section class="gas-grade">
     <${Cano} cheio classe="cabeca"/>
-    <div class="placa titulo"><div><p class="quando">${L.dataLonga(E.hoje)}</p><h1>Hoje é descanso</h1><p>Próximo: ${quando === 1 ? 'amanhã' : L.DIAS[prox].toLowerCase()}, ${L.nomeDoDia(d, E.meus)}.</p></div><${Ponteiro}/></div>
+    <div class="placa titulo"><div><${Saudacao}/><p class="quando">${L.dataLonga(E.hoje)}</p><h1>Hoje é descanso</h1><p>Próximo: ${quando === 1 ? 'amanhã' : L.DIAS[prox].toLowerCase()}, ${L.nomeDoDia(d, E.meus)}.</p></div><${Ponteiro}/></div>
     <${Cano} classe="com-registro"><${Registro}/></${Cano}>
     <div class="placa acao"><button type="button" class="bt gas grande" onClick=${outro}>Treinar mesmo assim</button></div>
+    <${ResumoPeso}/>
+    <${ConviteGoogle}/>
     <${Cano} classe="fim"/>
     <div class="placa"><a class="bt linha" href=${'#ficha-' + (hojeI + 1)}>Montar a ficha de ${L.DIAS[hojeI].toLowerCase()}</a></div>
   </section>`;
@@ -71,7 +114,7 @@ function Andamento({ s }) {
   const fecha = async () => { if (prox < 0 || !feitas || await confirma({ titulo: 'Concluir agora?', texto: `Ainda ${s.itens.length - prontos > 1 ? `faltam ${s.itens.length - prontos} exercícios` : 'falta 1 exercício'}. O que você já fez fica guardado.`, sim: 'Concluir treino' })) A.conclui(s); };
   return html`<section class=${`gas-grade andamento ${Date.now() - s.inicio < 2500 ? 'recem' : ''}`}>
     <${Cano} cheio classe="cabeca"/>
-    <div class="placa titulo"><div><p class="quando">Check-in às ${L.hora(s.inicio)}${Date.now() - s.inicio > 6e4 ? `, há ${L.duracao((Date.now() - s.inicio) / 6e4)}` : ''}</p><h1>${s.nome}</h1><p>${s.itens.length ? `${prontos} de ${s.itens.length} ${s.itens.length > 1 ? 'feitos' : 'feito'}` : 'Escolha os exercícios de hoje'}</p></div><${Ponteiro}/></div>
+    <div class="placa titulo"><div><${Saudacao}/><p class="quando">Check-in às ${L.hora(s.inicio)}${Date.now() - s.inicio > 6e4 ? `, há ${L.duracao((Date.now() - s.inicio) / 6e4)}` : ''}</p><h1>${s.nome}</h1><p>${s.itens.length ? `${prontos} de ${s.itens.length} ${s.itens.length > 1 ? 'feitos' : 'feito'}` : 'Escolha os exercícios de hoje'}</p></div><${Ponteiro}/></div>
     <${Cano} cheio classe="com-registro"><${Registro} aberto/></${Cano}>
     <div class="placa acao">${s.itens.length ? html`<button type="button" class="bt gas grande" onClick=${() => { destravaSom(); prox < 0 ? A.conclui(s) : vai('treino-' + (prox + 1)); }}>${prox < 0 ? 'Concluir treino' : feitas ? 'Continuar' : 'Começar'}</button>` : html`<button type="button" class="bt gas grande" onClick=${poe}>Escolher exercícios</button>`}</div>
     ${s.itens.map((it, i) => { const e = A.ex(it.ex), ok = L.completo(it), u = L.ultimaVez(E.sessoes, it.ex, s.id); return html`
@@ -90,21 +133,96 @@ function Andamento({ s }) {
   </section>`;
 }
 
+/* ---------- cartão compartilhável "Tá pago!" ---------- */
+async function compartilhaPago({ s, rec, vol, seq, m, sem }) {
+  const W = 1080, H = 1350;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  // Fundo cobalto com grade de azulejo
+  ctx.fillStyle = '#101c4f'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 2;
+  for (let x = 0; x <= W; x += 90) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 90) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  // Cano de gás amarelo à esquerda
+  ctx.fillStyle = '#ffc61a'; ctx.fillRect(72, 0, 26, H);
+  ctx.strokeStyle = '#d5e0ff'; ctx.lineWidth = 4; ctx.strokeRect(72, -4, 26, H + 8);
+  // Cabeçalho
+  ctx.fillStyle = '#a5b4e0'; ctx.font = '600 36px Gabarito, system-ui, sans-serif';
+  ctx.fillText(L.dataLonga(s.dia).toUpperCase(), 146, 170);
+  ctx.fillStyle = '#ffffff'; ctx.font = '800 112px Gabarito, system-ui, sans-serif';
+  ctx.fillText('Tá pago!', 146, 290);
+  ctx.fillStyle = '#ffc61a'; ctx.font = '700 46px Gabarito, system-ui, sans-serif';
+  const sub = `${s.nome}${!s.manual && s.fim ? ` · ${L.duracao((s.fim - s.inicio) / 6e4)}` : ''}`;
+  ctx.fillText(sub.slice(0, 34), 146, 366);
+  // Blocos de métricas (estilo placa)
+  const feitos = s.itens.filter(i => i.series.length);
+  const cards = [
+    ['EXERCÍCIOS', String(feitos.length)],
+    ['SÉRIES', String(L.seriesFeitas(s))],
+    ['VOLUME', vol > 0 ? `${L.mostra(Math.round(vol), 0)} kg` : 'Livre'],
+  ];
+  cards.forEach(([label, val], idx) => {
+    const cx = 146 + idx * 292, cy = 446;
+    ctx.fillStyle = '#1b2c70'; ctx.fillRect(cx, cy, 272, 210);
+    ctx.strokeStyle = '#45579c'; ctx.lineWidth = 3; ctx.strokeRect(cx, cy, 272, 210);
+    ctx.fillStyle = '#a5b4e0'; ctx.font = '700 24px Gabarito, system-ui, sans-serif';
+    ctx.fillText(label, cx + 26, cy + 56);
+    ctx.fillStyle = '#ffffff'; ctx.font = '800 54px Gabarito, system-ui, sans-serif';
+    ctx.fillText(val, cx + 26, cy + 148);
+  });
+  // Lista dos exercícios principais
+  let y = 730;
+  ctx.fillStyle = '#a5b4e0'; ctx.font = '700 28px Gabarito, system-ui, sans-serif';
+  ctx.fillText('DESTAQUES DO TREINO', 146, y); y += 54;
+  for (const it of feitos.slice(0, 6)) {
+    const e = A.ex(it.ex);
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 34px Gabarito, system-ui, sans-serif';
+    ctx.fillText(e.nome.slice(0, 36), 146, y);
+    ctx.fillStyle = '#9db9ff'; ctx.font = '600 28px Gabarito, system-ui, sans-serif';
+    ctx.fillText(L.resumoSeries(it.series, e).slice(0, 48), 146, y + 36);
+    y += 88;
+  }
+  // Rodapé com meta e marca
+  ctx.fillStyle = '#ffc61a'; ctx.font = '700 34px Gabarito, system-ui, sans-serif';
+  const linhaMeta = m > 0 ? `${sem}/${m} na semana${seq > 1 ? ` · ${seq} semanas seguidas` : ''}` : 'No Gás';
+  ctx.fillText(rec.length ? `${linhaMeta} · ${rec.length} ${rec.length > 1 ? 'recordes' : 'recorde'}!` : linhaMeta, 146, 1245);
+  ctx.fillStyle = '#e9efff'; ctx.font = '800 40px Gabarito, system-ui, sans-serif';
+  const assinatura = E.conta?.nome ? `No Gás · ${E.conta.nome.split(/\s+/)[0]}` : 'No Gás';
+  ctx.fillText(assinatura, 146, 1298);
+
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+  if (!blob) return;
+  const arq = new File([blob], `no-gas-${s.dia}.png`, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [arq] })) {
+    try { await navigator.share({ files: [arq], title: 'Tá pago! — No Gás' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = arq.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 3e4);
+  A.avisa('Cartão "Tá pago!" salvo nos downloads');
+}
+
 /* ---------- depois ---------- */
 function Pago({ s }) {
   const rec = L.recordes(s, E.sessoes, E.meus), vol = L.volume(s), feitos = s.itens.filter(i => i.series.length), seq = L.sequencia(E.sessoes, A.meta(), E.hoje), m = A.meta(), sem = L.treinosNaSemana(E.sessoes, E.hoje);
   return html`<section class="gas-grade pago">
     <${Cano} cheio classe="cabeca"/>
-    <div class="placa titulo"><div><p class="quando">${L.dataLonga(s.dia)}</p><h1>Tá pago!</h1><p>${s.nome}${s.manual || !feitos.length ? '' : ` em ${L.duracao((s.fim - s.inicio) / 6e4)}`}.</p></div><${Ponteiro}/></div>
+    <div class="placa titulo"><div><${Saudacao}/><p class="quando">${L.dataLonga(s.dia)}</p><h1>Tá pago!</h1><p>${s.nome}${s.manual || !feitos.length ? '' : ` em ${L.duracao((s.fim - s.inicio) / 6e4)}`}.</p></div><${Ponteiro}/></div>
     <${Cano} cheio/>
     <div class="placa saldo">
       ${m > 0 && html`<p><${Chama} t=${22}/>${sem >= m ? html`Meta da semana batida${seq > 1 ? `, ${seq} semanas seguidas` : ''}.` : html`${m - sem > 1 ? `Faltam ${m - sem} treinos` : 'Falta 1 treino'} para a meta da semana.`}</p>`}
-      ${rec.map(id => html`<p key=${id}><b class="selo">Recorde</b>${A.ex(id).nome}: ${L.mostra(L.medida(s.itens.filter(i => i.ex === id).flatMap(i => i.series), A.ex(id)))} kg</p>`)}
+      ${rec.map(id => {
+        const e = A.ex(id);
+        const series = s.itens.filter(i => i.ex === id).flatMap(i => i.series);
+        const comCarga = series.some(x => x.kg > 0);
+        return html`<p key=${id}><b class="selo">Recorde</b>${e.nome}: ${L.mostra(L.medida(series, e))} ${L.unidade(e, comCarga)}</p>`;
+      })}
       ${vol > 0 && html`<p class="nota">${L.seriesFeitas(s)} séries, ${L.mostra(Math.round(vol), 0)} kg levantados no total.</p>`}
+      <button type="button" class="bt gas" onClick=${() => compartilhaPago({ s, rec, vol, seq, m, sem })}><${Ico} n="compartilhar"/>Compartilhar “Tá pago!”</button>
       ${L.pedeCopia(E.sessoes, E.ajustes.copia) && html`<a class="bt linha" href="#ajustes"><${Ico} n="sobe"/>Guardar cópia dos treinos</a>`}
     </div>
     ${feitos.map(it => { const e = A.ex(it.ex); return html`<${Cano} key=${'c' + it.k} cheio><${Boca} acesa=${L.completo(it)} parte=${it.series.length / it.alvo.series}/></${Cano}>
       <a key=${it.k} class="placa exercicio feito" href=${'#maquina-' + it.ex}><${Mini} id=${it.ex}/><span class="txt"><b>${e.nome}</b><small class="hoje-fez">${L.resumoSeries(it.series, e)}</small></span></a>`; })}
+    <${ResumoPeso} cheio/>
     <${Cano} cheio classe="fim"/>
     <div class="placa"><button type="button" class="bt linha" onClick=${() => A.reabre(s)}>Reabrir treino</button><a class="bt texto" href="#painel">Ver painel</a></div>
   </section>`;
@@ -119,20 +237,20 @@ export function InstalaIphone() {
   </ol>`;
 }
 function Comeco() {
-  const falta = E.hoje < '2027-01-01' ? L.diasEntre(E.hoje, '2027-01-01') : 0, [pula, pular] = useState(false);
-  const noNavegador = iphone && !instalado() && !pula;
+  const mostraDicaIphone = iphone && !instalado();
   return html`<section class="gas-grade comeco">
     <${Cano} cheio classe="cabeca"/>
-    <div class="placa titulo"><div><p class="quando">${falta ? `${falta > 1 ? `Faltam ${falta} dias` : 'Falta 1 dia'} para 2027` : L.dataLonga(E.hoje)}</p><h1>${noNavegador ? 'Primeiro, instale no iPhone' : 'Monte sua ficha'}</h1>
-      <p>${noNavegador ? 'O app instalado guarda os dados separado do Safari. Instale antes de montar a ficha, para não ter que montar duas vezes.' : 'Escolha os exercícios de cada dia. No dia do treino, o check-in abre o gás e libera a ficha.'}</p></div></div>
-    ${noNavegador ? html`<${Cano} cheio/><div class="placa"><${InstalaIphone}/></div>
-    <${Cano} classe="com-registro"><${Registro}/></${Cano}><div class="placa acao"><button type="button" class="bt linha" onClick=${() => pular(true)}>Só quero testar aqui</button></div>` : html`
+    <div class="placa titulo"><div><${Saudacao}/><p class="quando">${L.dataLonga(E.hoje)}</p><h1>Monte sua ficha</h1>
+      <p>Escolha os exercícios de cada dia. No dia do treino, o check-in abre o gás e libera a ficha.</p></div></div>
     <${Cano} classe="com-registro"><${Registro}/></${Cano}>
     <div class="placa acao"><a class="bt gas grande" href="#ficha">Montar do zero</a></div>
+    <${ConviteGoogle}/>
+    <${ResumoPeso}/>
+    ${mostraDicaIphone && html`<${Cano}/><div class="placa"><h2>Instalar no iPhone</h2><p class="nota" style="margin-bottom:10px">Adicione à Tela de Início para abrir como app. Entrando com Google, seus dados sincronizam entre o Safari e o app.</p><${InstalaIphone}/></div>`}
     <${Cano}/>
     <div class="placa"><h2>Ou comece por um modelo</h2><p class="nota">Depois você troca o que quiser. Vale mostrar para quem te orienta na academia.</p></div>
     ${MODELOS.map(m => html`<${Cano} key=${'c' + m.id}/><button key=${m.id} type="button" class="placa modelo" onClick=${() => { vai('ficha-' + A.usaModelo(m)); }}><b class="vezes">${m.dias}×</b><span class="txt"><b>${m.nome}</b><small>${m.resumo}</small></span><${Ico} n="segue"/></button>`)}
-    ${convite && html`<${Cano}/><div class="placa"><button type="button" class="bt linha" onClick=${instala}><${Ico} n="instala"/>Instalar no celular</button></div>`}`}
+    ${convite && html`<${Cano}/><div class="placa"><button type="button" class="bt linha" onClick=${instala}><${Ico} n="instala"/>Instalar no celular</button></div>`}
     <${Cano} classe="fim"/><div class="placa vazia"></div>
   </section>`;
 }

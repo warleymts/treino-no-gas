@@ -1,14 +1,15 @@
-// Peças de tela reaproveitadas: ícones, boneco, foto, registro, manômetro, ladrilho, controles.
+// Peças de tela reaproveitadas: ícones, boneco, foto, registro, manômetros, ladrilho, controles, conta e anilhas.
 import { html, useState, useEffect, useLayoutEffect, useRef } from './vendor/preact-htm.js';
-import { E, ex as acha, urlFoto, poeFoto, tiraFoto } from './estado.js';
+import { E, ex as acha, urlFoto, poeFoto, tiraFoto, entrarComGoogle, sairDaConta, urlParaAbrir, emIframe } from './estado.js';
 import { abreFolha, fechaFolha } from './nav.js';
-import { mostra, num } from './logica.js';
+import { mostra, num, calculaAnilhas } from './logica.js';
 
 /* ---------- ícones (traço de 2 px, como os desenhos) ---------- */
 const TRACOS = {
   hoje: 'M12 3c.8 3.600 5.500 5.800 5.500 11a5.500 5.500 0 0 1-11 0c0-2.200 1-3.800 2.200-5.100.3 1.300.9 2.100 1.700 2.600C10.200 8.400 10.700 5.300 12 3Z',
   ficha: 'M6 4h12v17H6zM9 4V2.800h6V4M9.500 9.500h5M9.500 13h5M9.500 16.500h3',
   maquinas: 'M3 9.500v5M6 7v10M18 7v10M21 9.500v5M6 12h12',
+  peso: 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM8 10a4 4 0 0 1 8 0M12 10l2-2.5',
   painel: 'M3.500 3.500h7.500v7.500H3.500zM13 3.500h7.500v7.500H13zM3.500 13h7.500v7.500H3.500zM13 13h7.500v7.500H13zM3.500 11A7.500 7.500 0 0 0 11 3.500M13 20.500A7.500 7.500 0 0 1 20.500 13',
   ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400ZM9 14.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400Z',
   camera: 'M4 7.500h3.500L9 5h6l1.500 2.500H20V19H4zM12 9.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7Z',
@@ -20,8 +21,22 @@ const TRACOS = {
   pontos: 'M5 12h.01M12 12h.01M19 12h.01', pega: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   pausa: 'M9 6v12M15 6v12', toca: 'M8 5.500v13l10-6.500z', sobe: 'M12 15V4M7.500 8.500 12 4l4.500 4.500M5 13v7h14v-7', desce: 'M12 4v11M7.500 10.500 12 15l4.500-4.500M5 17v3h14v-3',
   cadeado: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', instala: 'M7 3h10v18H7zM12 7v6M9.500 10.800 12 13.300l2.500-2.500M10.500 18h3', grafico: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
+  usuario: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 20a7 7 0 0 1 14 0',
+  nuvem: 'M7 18h10a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.2 8.7 3.8 3.8 0 0 0 7 18Z',
+  compartilhar: 'M12 4v11M7.5 8.5 12 4l4.5 4.5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5',
+  anilha: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
+  trofeu: 'M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v5M8.5 19h7',
+  relogio: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 8v4l3 2',
+  sair: 'M9 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4M16 17l5-5-5-5M21 12H9',
 };
 export const Ico = ({ n, t = 24, cheio }) => html`<svg class="ico" width=${t} height=${t} viewBox="0 0 24 24" aria-hidden="true" fill=${cheio ? 'currentColor' : 'none'} stroke="currentColor" stroke-width=${n === 'pontos' || n === 'pega' ? 3 : 2} stroke-linecap="round" stroke-linejoin="round"><path d=${TRACOS[n]} fill-opacity=".18"/></svg>`;
+
+export const LogoGoogle = ({ t = 20 }) => html`<svg class="ico" width=${t} height=${t} viewBox="0 0 24 24" aria-hidden="true">
+  <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z"/>
+  <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.8-2.1-6.8-5H1.2v3.1C3.2 21.3 7.3 24 12 24Z"/>
+  <path fill="#FBBC05" d="M5.2 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.2C.4 8.2 0 10.1 0 12s.4 3.8 1.2 5.4l4-3.1Z"/>
+  <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.2 2.7 1.2 6.6l4 3.1c1-2.9 3.6-4.9 6.8-4.9Z"/>
+</svg>`;
 
 /* ---------- desenhos dos exercícios ---------- */
 /** Miniatura: o arquivo é uma máscara, a cor vem do tema */
@@ -45,7 +60,7 @@ export function Boneco({ id, cantos = true }) {
   return html`<div class=${`boneco ${anda ? 'anda' : ''} ${parado ? 'parado' : ''}`}>
     ${cantos && html`<${Cantos}/>`}
     ${erro ? html`<${Mini} id=${id} classe="grande"/>` : html`<div class="quadros" role="img" aria-label=${`Boneco fazendo ${e.nome}`} dangerouslySetInnerHTML=${{ __html: svg ?? '' }}></div>`}
-    ${anda && !erro && html`<button class="pausa" type="button" aria-pressed=${parado} aria-label=${parado ? 'Continuar a animação' : 'Pausar a animação'} onClick=${() => para(!parado)}><${Ico} n=${parado ? 'toca' : 'pausa'} t=${18}/></button>`}
+    ${anda && !erro && html`<button class="pausa" type="button" aria-pressed=${parado} aria-label=${parado ? 'Continuar a animação' : 'Pausar a animação'} onClick=${() => para(!parado)}><span class="pausa-selo"><${Ico} n=${parado ? 'toca' : 'pausa'} t=${16}/></span></button>`}
   </div>`;
 }
 
@@ -94,9 +109,70 @@ export function Confirma({ titulo, texto, sim, perigo }) {
 }
 export const confirma = p => abreFolha(Confirma, p);
 
+/* ---------- conta Google ---------- */
+export function BotaoGoogle({ texto = 'Entrar com Google', classe = 'bt linha', aoEntrar }) {
+  const [indo, vai] = useState(false);
+  const mostraLink = E.nuvem.bloqueadoPopup || emIframe();
+  const entra = async () => {
+    vai(true);
+    const ok = await entrarComGoogle();
+    vai(false);
+    if (ok) aoEntrar?.();
+  };
+  return html`<div class="google-bloco">
+    <button type="button" class=${classe + ' bt-google'} disabled=${indo} onClick=${entra}><${LogoGoogle}/><span>${indo ? 'Abrindo Google…' : texto}</span></button>
+    ${mostraLink && html`<a class="bt texto" href=${urlParaAbrir()} target="_blank" rel="noopener noreferrer">Abrir no navegador para entrar</a>`}
+  </div>`;
+}
+
+export function FolhaConta() {
+  const u = E.conta;
+  const rotuloEstado = E.nuvem.estado === 'sincronizado' ? 'Sincronizado na nuvem' : E.nuvem.estado === 'sincronizando' ? 'Sincronizando…' : E.nuvem.estado === 'erro' ? 'Sem sincronizar agora' : 'Apenas neste aparelho';
+  return html`<${Folha} titulo=${u ? 'Sua conta' : 'Sincronizar com Google'}>
+    ${u ? html`
+      <div class="conta-cabeca">
+        ${u.foto ? html`<img class="avatar grande" src=${u.foto} alt="" referrerpolicy="no-referrer"/>` : html`<span class="avatar grande inicial" aria-hidden="true">${(u.nome || u.email || 'U')[0].toUpperCase()}</span>`}
+        <div class="txt"><b>${u.nome || 'Conta Google'}</b><small>${u.email}</small></div>
+      </div>
+      <p class="selo-estado ok"><${Ico} n="nuvem" t=${18}/><span>${rotuloEstado}</span></p>
+      <p class="nota">Sua ficha, treinos, regulagens e pesagens ficam salvos na sua conta e aparecem em qualquer celular em que você entrar.</p>
+      ${E.nuvem.erro && html`<p class="erro" role="alert">${E.nuvem.erro}</p>`}
+      <button type="button" class="bt perigo" onClick=${async () => { fechaFolha(); await sairDaConta(); }}><${Ico} n="sair"/>Sair da conta</button>
+    ` : html`
+      <p>Entre com sua conta Google para ver sua saudação ao abrir o app e sincronizar ficha, treinos e acompanhamento de peso entre dispositivos.</p>
+      <p class="nota">Seus dados atuais deste aparelho são enviados automaticamente no primeiro login.</p>
+      <${BotaoGoogle} classe="bt gas grande" aoEntrar=${() => fechaFolha()}/>
+    `}
+  </${Folha}>`;
+}
+
+/* ---------- calculadora de anilhas ---------- */
+export function FolhaAnilhas({ kgInicial = 40 }) {
+  const [total, poeTotal] = useState(kgInicial || 40);
+  const [barra, poeBarra] = useState(20);
+  const res = calculaAnilhas(total ?? 0, barra);
+  return html`<${Folha} titulo="Calculadora de anilhas">
+    <div class="campo"><span>Peso total (com barra)</span><${Passo} rotulo="peso total em quilos" un="kg" min=${0} max=${400} passo=${2.5} valor=${total} aoMudar=${v => poeTotal(v ?? 0)}/></div>
+    <div class="campo"><span>Peso da barra</span><${Opcoes} rotulo="Peso da barra" opcoes=${[[20, '20 kg'], [15, '15 kg'], [10, '10 kg'], [0, 'Sem barra']]} valor=${barra} aoMudar=${poeBarra}/></div>
+    <div class="anilhas-res">
+      ${res.menorQueBarra ? html`<p class="nota">O total está abaixo do peso da barra (${barra} kg).</p>` : html`
+        <p class="anilhas-lado"><span>Cada lado da barra:</span> <b>${mostra(res.porLado, 2)} kg</b></p>
+        ${res.placas.length ? html`
+          <div class="barra-visual" aria-hidden="true">
+            <span class="barra-eixo"></span>
+            ${res.placas.flatMap(p => Array.from({ length: Math.min(p.qtd, 6) }, (_, idx) => html`<i key=${p.kg + '-' + idx} class="disco" style=${`--h:${Math.min(72, 26 + p.kg * 2.2)}px`}>${mostra(p.kg, 2)}</i>`))}
+          </div>
+          <ul class="anilhas-lista">
+            ${res.placas.map(p => html`<li key=${p.kg}><b>${p.qtd}×</b><span>${mostra(p.kg, 2)} kg</span></li>`)}
+          </ul>
+          ${res.resto > 0 && html`<p class="nota">Sobram ${mostra(res.resto, 2)} kg por lado sem anilha padrão.</p>`}
+        ` : html`<p class="nota">${barra > 0 ? 'Só a barra vazia, sem anilhas.' : 'Informe um peso acima de 0 kg.'}</p>`}
+      `}
+    </div>
+  </${Folha}>`;
+}
+
 /* ---------- controle de − valor + ---------- */
-/** No iPhone, tocar num botão não tira o foco do campo: por isso o valor vale a cada tecla.
-    noFim = só vale quando sai do campo ou a janela fecha (faixas em que um número mexe no outro). */
 export function Passo({ rotulo, valor, passo = 1, min = 0, max = 999, un = '', vazio = '–', noFim, aoMudar }) {
   const [txt, poe] = useState(null), vivo = useRef({}), dedo = useRef({});
   Object.assign(vivo.current, { valor, aoMudar, passo, txt });
@@ -106,7 +182,7 @@ export function Passo({ rotulo, valor, passo = 1, min = 0, max = 999, un = '', v
   const solta = () => { clearTimeout(dedo.current.t); clearInterval(dedo.current.r); };
   useEffect(() => () => { solta(); if (noFim && vivo.current.txt != null) manda(vivo.current.txt); }, []);
   const segura = s => ev => { if (ev.button) return; solta(); dedo.current = { t: setTimeout(() => { dedo.current.correu = true; dedo.current.r = setInterval(() => anda(s), 90); }, 450) }; };
-  const clica = s => () => { if (!dedo.current.correu) anda(s); dedo.current.correu = false; }; // segurou: já andou, soltar não soma mais um
+  const clica = s => () => { if (!dedo.current.correu) anda(s); dedo.current.correu = false; };
   const bt = (s, nome) => html`<button type="button" aria-label=${`${nome} ${rotulo}`} onPointerdown=${segura(s)} onPointerup=${solta} onPointerleave=${solta} onPointercancel=${solta} onContextmenu=${ev => ev.preventDefault()} onClick=${clica(s)}><${Ico} n=${s > 0 ? 'mais' : 'menos'}/></button>`;
   return html`<div class="passo" role="group" aria-label=${rotulo}>${bt(-1, 'Diminuir')}
     <label><input inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label=${rotulo} size="4" placeholder=${vazio} value=${txt ?? mostra(valor)}
@@ -135,14 +211,38 @@ export const Boca = ({ parte = 0, acesa, agora }) => html`<svg class=${`boca ${a
 export const Chama = ({ t = 24 }) => html`<svg class="chama" width=${t} height=${t} viewBox="0 0 24 24" aria-hidden="true"><path class="fora" d="M12 1.500c1 4.400 7 7 7 13.200a7 7 0 0 1-14 0c0-2.900 1.300-4.900 2.900-6.600.3 1.700 1 2.700 2 3.300C9.700 7.600 10.300 4.300 12 1.500Z"/><path class="dentro" d="M12 12.200c.7 2 2.900 3 2.900 5.300a2.900 2.900 0 0 1-5.800 0c0-2.300 2.200-3.300 2.900-5.300Z"/></svg>`;
 /** Manômetro: ponteiro vai de 0 até a meta */
 export function Manometro({ n, meta, t = 84 }) {
-  const ang = k => -130 + 260 * Math.min(1, k / meta), pol = (r, a) => [50 + r * Math.sin(a * Math.PI / 180), 50 - r * Math.cos(a * Math.PI / 180)].map(x => x.toFixed(1)).join(' ');
-  return html`<svg class=${'manometro ' + (n >= meta ? 'cheio' : '')} viewBox="0 0 100 100" width=${t} height=${t} role="img" aria-label=${`${n} de ${meta} treinos nesta semana`}>
+  const m = Math.max(1, meta || 1);
+  const ang = k => -130 + 260 * Math.min(1, k / m), pol = (r, a) => [50 + r * Math.sin(a * Math.PI / 180), 50 - r * Math.cos(a * Math.PI / 180)].map(x => x.toFixed(1)).join(' ');
+  return html`<svg class=${'manometro ' + (meta > 0 && n >= meta ? 'cheio' : '')} viewBox="0 0 100 100" width=${t} height=${t} role="img" aria-label=${meta > 0 ? `${n} de ${meta} treinos nesta semana` : `${n} treinos nesta semana`}>
     <circle class="caixa" cx="50" cy="50" r="47"/>
     <path class="escala" d=${`M${pol(37, -130)}A37 37 0 1 1 ${pol(37, 130)}`}/>
     ${n > 0 && html`<path class="carga" d=${`M${pol(37, -130)}A37 37 0 ${ang(n) > 50 ? 1 : 0} 1 ${pol(37, ang(n))}`}/>`}
-    ${Array.from({ length: meta + 1 }, (_, k) => html`<path key=${k} class="risco" d=${`M${pol(41, ang(k))}L${pol(31, ang(k))}`}/>`)}
-    <text x="50" y="82" text-anchor="middle">${n}/${meta}</text>
+    ${Array.from({ length: m + 1 }, (_, k) => html`<path key=${k} class="risco" d=${`M${pol(41, ang(k))}L${pol(31, ang(k))}`}/>`)}
+    <text x="50" y="82" text-anchor="middle">${meta > 0 ? `${n}/${meta}` : n}</text>
     <g class="agulha" style=${`transform:rotate(${ang(n)}deg)`}><path d="M50 18 53.400 54h-6.800Z"/></g><circle class="eixo" cx="50" cy="50" r="5.500"/>
+  </svg>`;
+}
+
+/** Manômetro de IMC: faixa 15 a 40 com zonas OMS e ponteiro mecânico */
+export function ManometroImc({ valor, rotulo = '', t = 112 }) {
+  const MIN = 15, MAX = 40;
+  const clamped = Math.min(MAX, Math.max(MIN, valor ?? 22));
+  const ang = v => -130 + 260 * ((Math.min(MAX, Math.max(MIN, v)) - MIN) / (MAX - MIN));
+  const pol = (r, a) => [50 + r * Math.sin(a * Math.PI / 180), 50 - r * Math.cos(a * Math.PI / 180)].map(x => x.toFixed(1)).join(' ');
+  const arco = (a1, a2) => `M${pol(37, a1)}A37 37 0 ${a2 - a1 > 180 ? 1 : 0} 1 ${pol(37, a2)}`;
+  const zonas = [
+    ['abaixo', ang(15), ang(18.5)],
+    ['normal', ang(18.5), ang(25)],
+    ['sobrepeso', ang(25), ang(30)],
+    ['obesidade', ang(30), ang(40)],
+  ];
+  return html`<svg class="manometro manometro-imc" viewBox="0 0 100 100" width=${t} height=${t} role="img" aria-label=${valor != null ? `IMC ${mostra(valor, 1)}: ${rotulo}` : 'IMC ainda não calculado'}>
+    <circle class="caixa" cx="50" cy="50" r="47"/>
+    ${zonas.map(([cl, a1, a2]) => html`<path key=${cl} class=${'zona-imc ' + cl} d=${arco(a1, a2)}/>`)}
+    ${[18.5, 25, 30].map(v => html`<path key=${v} class="risco" d=${`M${pol(42, ang(v))}L${pol(32, ang(v))}`}/>`)}
+    <text x="50" y="83" text-anchor="middle">${valor != null ? mostra(valor, 1) : '–'}</text>
+    ${valor != null && html`<g class="agulha" style=${`transform:rotate(${ang(clamped)}deg)`}><path d="M50 18 53.400 54h-6.800Z"/></g>`}
+    <circle class="eixo" cx="50" cy="50" r="5.500"/>
   </svg>`;
 }
 

@@ -1,10 +1,10 @@
-// Execução: boneco e foto da máquina lado a lado, séries e descanso.
+// Execução: boneco e foto da máquina lado a lado, séries, cronômetro geral, anilhas e descanso.
 import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
 import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha, vai, voltar, trocaRota } from '../nav.js';
 import { destravaSom, toque, toca } from '../aparelho.js';
-import { Folha, Ico, Mini, Boneco, EspacoFoto, Passo } from '../pecas.js';
+import { Folha, Ico, Mini, Boneco, EspacoFoto, Passo, FolhaAnilhas } from '../pecas.js';
 import { Escolher } from './escolher.js';
 import { proximo } from './hoje.js';
 const { E } = A;
@@ -39,11 +39,17 @@ function Execucao({ s, it, i }) {
   const [edita, editar] = useState(null), [mais, querMais] = useState(false);
   const [v, poe] = useState(() => L.sugestao(it, e, ultima));
   const [segura, segurar] = useState(null);
+  const [agora, bateAgora] = useState(() => Date.now());
+  const navRef = useRef();
+
   useEffect(() => { poe(edita != null ? { ...it.series[edita] } : L.sugestao(it, e, ultima)); }, [n, edita]);
+  useEffect(() => { const t = setInterval(() => bateAgora(Date.now()), 30000); return () => clearInterval(t); }, []);
+  useEffect(() => { navRef.current?.querySelector('a.aqui')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [i]);
+
   const prox = proximo(s, i), fim = prox < 0 || (prox === i && s.itens.every((x, k) => k === i || L.completo(x)));
   const totais = Math.max(it.alvo.series, n + (mais ? 1 : 0));
   const anota = extra => {
-    destravaSom(); toque(); document.activeElement?.blur(); // fecha o teclado se o toque veio com ele aberto
+    destravaSom(); toque(); document.activeElement?.blur();
     const val = { ...v, ...extra };
     if (edita != null) { A.mudaSerie(s, it, edita, val); editar(null); return; }
     const ultimaSerie = n + 1 >= it.alvo.series && s.itens.every(x => x === it || L.completo(x));
@@ -52,28 +58,42 @@ function Execucao({ s, it, i }) {
   const menu = async () => {
     const o = await abreFolha(Menu, { e, s, it }); if (!o) return;
     if (o === 'trocar') { const id = await abreFolha(Escolher, { titulo: 'Trocar por', troca: it.ex }); if (id) { const k = A.trocaNoTreino(s, it, id); if (k !== i) vai('treino-' + (k + 1)); } }
+    if (o === 'anilhas') abreFolha(FolhaAnilhas, { kgInicial: v.kg || 40 });
     if (o === 'tirar') { A.tiraDoTreino(s, it); trocaRota('hoje'); }
     if (o === 'maquina') vai('maquina-' + it.ex);
   };
   const anotando = !pronto || mais || edita != null;
   const alvoN = edita ?? n, nomeSerie = k => totais > 1 ? `${k + 1}ª${totais < 4 ? ' série' : ''}` : e.tipo === 'a' ? 'Cardio' : 'Série';
+  const melhorUltimaRm = ultima ? Math.max(0, ...ultima.series.map(x => L.umRm(x.kg, x.reps) || 0)) : 0;
+  const decorridoMin = Math.max(1, Math.round((agora - s.inicio) / 6e4));
+  const colsSeries = totais > 4 ? Math.ceil(totais / 2) : totais;
+
   return html`<section class="execucao">
     <header class="barra"><button type="button" class="so-ico" aria-label="Voltar para a lista" onClick=${() => voltar('hoje')}><${Ico} n="volta"/></button>
-      <div class="canoh" role="img" aria-label=${`Exercício ${i + 1} de ${s.itens.length}`}>${s.itens.map((x, k) => html`<a key=${x.k} class=${k === i ? 'aqui' : ''} href=${'#treino-' + (k + 1)} onClick=${ev => { ev.preventDefault(); trocaRota('treino-' + (k + 1)); }} aria-label=${A.ex(x.ex).nome}><i style=${`transform:scaleX(${Math.min(1, x.series.length / x.alvo.series)})`}></i></a>`)}</div>
+      <nav ref=${navRef} class="canoh" aria-label=${`Exercícios do treino (${i + 1} de ${s.itens.length})`}>${s.itens.map((x, k) => html`<a key=${x.k} class=${k === i ? 'aqui' : ''} aria-current=${k === i ? 'step' : undefined} href=${'#treino-' + (k + 1)} onClick=${ev => { ev.preventDefault(); trocaRota('treino-' + (k + 1)); }} aria-label=${`${k + 1}. ${A.ex(x.ex).nome}`}><i style=${`transform:scaleX(${Math.min(1, x.series.length / x.alvo.series)})`}></i></a>`)}</nav>
       <button type="button" class="so-ico" aria-label="Mais opções" onClick=${menu}><${Ico} n="pontos"/></button></header>
     <div class="quadro"><${Boneco} id=${it.ex}/><${EspacoFoto} id=${it.ex}/></div>
-    <div class="placa cabeca-ex"><h1>${e.nome}</h1><p>${L.textoAlvo(it.alvo, e)}${it.alvo.desc ? `, descanso de ${L.relogio(it.alvo.desc)}` : ''}</p>
+    <div class="placa cabeca-ex">
+      <div class="meta-treino-linha">
+        <span class="nota">Exercício ${i + 1} de ${s.itens.length}</span>
+        <span class="crono-treino" aria-label=${`Tempo de treino: ${L.duracao(decorridoMin)}`}><${Ico} n="relogio" t=${16}/>${L.duracao(decorridoMin)}</span>
+      </div>
+      <h1>${e.nome}</h1>
+      <p>${L.textoAlvo(it.alvo, e)}${it.alvo.desc ? `, descanso de ${L.relogio(it.alvo.desc)}` : ''}</p>
       ${it.alvo.obs && html`<p class="obs">${it.alvo.obs}</p>`}
-      <${Regulagem} id=${it.ex}/></div>
-    <ol class="series" style=${`--n:${totais > 5 ? Math.ceil(totais / 2) : totais}`}>${Array.from({ length: totais }, (_, k) => { const x = it.series[k], aqui = k === alvoN && anotando; return html`<li key=${k} class=${`${x ? 'feita' : ''} ${aqui ? 'atual' : ''}`}>${x
+      <${Regulagem} id=${it.ex}/>
+    </div>
+    <ol class="series" style=${`--n:${colsSeries}`}>${Array.from({ length: totais }, (_, k) => { const x = it.series[k], aqui = k === alvoN && anotando; return html`<li key=${k} class=${`${x ? 'feita' : ''} ${aqui ? 'atual' : ''}`}>${x
       ? html`<button type="button" class="cel" aria-pressed=${edita === k} aria-label=${`Corrigir ${k + 1}ª série: ${L.textoSerie(x, e)}`} onClick=${() => editar(edita === k ? null : k)}><span>${nomeSerie(k)}<${Ico} n=${edita === k ? 'lapis' : 'ok'} t=${16}/></span><b>${L.textoSerie(x, e)}</b></button>`
       : html`<div class="cel"><span>${nomeSerie(k)}</span><i>${aqui ? 'Agora' : ''}</i></div>`}</li>`; })}</ol>
-    ${ultima && html`<p class="placa ultima">Última vez, ${L.dataCurta(ultima.dia)}: <b>${L.resumoSeries(ultima.series, e)}</b></p>`}
+    ${ultima && html`<p class="placa ultima"><span>Última vez, ${L.dataCurta(ultima.dia)}: <b>${L.resumoSeries(ultima.series, e)}</b></span>${melhorUltimaRm > 0 && html`<span class="rm-chip">1RM ~${L.mostra(melhorUltimaRm, 0)} kg</span>`}</p>`}
     ${!n && L.podeSubir(ultima) && html`<p class="placa dica-carga"><${Ico} n="grafico" t=${20}/>Você fechou todas as séries da última vez. Se ficou leve, suba um pouco a carga.</p>`}
     <div class="placa como"><h2>Como fazer</h2>${e.dicas.length ? html`<ul>${e.dicas.map(d => html`<li key=${d}>${d}</li>`)}</ul>` : html`<p class="nota">Exercício criado por você.</p>`}</div>
     <footer class="comando">
       ${segura ? html`<${Segura} seg=${segura} acaba=${seg => { segurar(null); if (seg) anota({ seg }); }}/>` : html`<${Descanso}/>
-      ${anotando ? html`<div class="passos-valor">
+      ${anotando ? html`
+        ${e.tipo !== 'a' && e.tipo !== 't' && html`<div class="atalho-anilhas"><button type="button" onClick=${() => abreFolha(FolhaAnilhas, { kgInicial: v.kg || 40 })}><${Ico} n="anilha" t=${16}/>Anilhas por lado</button></div>`}
+        <div class="passos-valor">
           ${e.tipo === 'a' ? html`<${Passo} rotulo="minutos" un="min" min=${1} max=${600} passo=${5} valor=${v.min} aoMudar=${min => poe({ ...v, min })}/><${Passo} rotulo="quilômetros" un="km" passo=${.5} valor=${v.km} aoMudar=${km => poe({ ...v, km })}/>`
       : e.tipo === 't' ? html`<${Passo} rotulo="segundos" un="s" min=${5} max=${900} passo=${5} valor=${v.seg} aoMudar=${seg => poe({ ...v, seg })}/>`
       : html`<${Passo} rotulo=${e.tipo === 'r' ? 'carga extra em quilos' : 'carga em quilos'} un="kg" vazio=${e.tipo === 'r' ? 'extra' : '–'} passo=${(kg, d) => L.passoKg(e.equip, d < 0 && kg ? kg - .01 : kg)} valor=${v.kg} aoMudar=${kg => poe({ ...v, kg })}/><${Passo} rotulo="repetições" un="rep." min=${1} max=${300} valor=${v.reps} aoMudar=${reps => poe({ ...v, reps })}/>`}
@@ -106,6 +126,7 @@ export function Regulagem({ id }) {
 }
 const Menu = ({ e }) => html`<${Folha} titulo=${e.nome}><div class="lista">
   <button type="button" class="linha-dia" onClick=${() => fechaFolha('trocar')}><b><${Ico} n="troca"/></b><span>Trocar só hoje<small>Máquina ocupada? Escolha outra do mesmo músculo</small></span></button>
+  ${e.tipo !== 'a' && e.tipo !== 't' && html`<button type="button" class="linha-dia" onClick=${() => fechaFolha('anilhas')}><b><${Ico} n="anilha"/></b><span>Calculadora de anilhas<small>Veja quantos quilos pôr de cada lado</small></span></button>`}
   <button type="button" class="linha-dia" onClick=${() => fechaFolha('maquina')}><b><${Ico} n="grafico"/></b><span>Ver evolução e foto<small>Tudo o que você já fez nela</small></span></button>
   <button type="button" class="linha-dia" onClick=${() => fechaFolha('tirar')}><b><${Ico} n="lixo"/></b><span>Tirar do treino de hoje<small>A ficha da semana não muda</small></span></button>
 </div></${Folha}>`;

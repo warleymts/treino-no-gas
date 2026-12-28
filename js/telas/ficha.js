@@ -45,7 +45,15 @@ function EditaItem({ dia, k }) {
   if (!it) return null;
   const poe = (c, v) => { it[c] = v; A.guardaPlano(); }, f = L.faixa(it.reps) ?? [10, 12];
   const reps = (a, b) => poe('reps', a === b ? String(a) : `${a}-${b}`);
-  const troca = async () => { const id = await abreFolha(Escolher, { titulo: 'Trocar por', troca: it.ex }); if (id) { const mesmo = A.ex(id).tipo === e.tipo; d.itens[d.itens.indexOf(it)] = mesmo ? { ...it, ex: id, kg: null } : L.itemNovo(A.ex(id), it.k); A.guardaPlano(); } };
+  const troca = async () => {
+    const id = await abreFolha(Escolher, { titulo: 'Trocar por', troca: it.ex });
+    if (!id) return;
+    const novo = A.ex(id), mesmo = novo.tipo === e.tipo;
+    A.trocaPlano(p => {
+      const lista = p.dias[dia].itens, idx = lista.findIndex(x => x.k === k);
+      if (idx >= 0) lista[idx] = mesmo ? { ...lista[idx], ex: id, kg: null } : L.itemNovo(novo, k);
+    }, `${e.nome} trocado por ${novo.nome}`);
+  };
   const tira = () => { fechaFolha(); A.trocaPlano(p => { p.dias[dia].itens = p.dias[dia].itens.filter(x => x.k !== k); }, `${e.nome} saiu de ${L.DIAS[dia].toLowerCase()}`); };
   const campo = (nome, c) => html`<div class="campo"><span>${nome}</span>${c}</div>`;
   return html`<${Folha} titulo=${e.nome} alta pe=${html`<button type="button" class="bt gas" onClick=${() => fechaFolha()}>Pronto</button>`}>

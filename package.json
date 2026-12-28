@@ -3,7 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test \"testes/*.test.mjs\"",
-    "dev": "python3 -m http.server 8080"
-  }
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "test": "node --test \"testes/*.test.mjs\""
+  },
+  "version": "1.0.0",
+  "description": "Check-in e ficha de treino no celular. O check-in abre o gás e libera a ficha do dia; cada exercício mostra o boneco fazendo o movimento ao lado da foto da máquina da sua academia; cada treino pinta um azulejo no mural do ano.",
+  "main": "sw.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/warleymts/treino-no-gas.git"
+  },
+  "keywords": [],
+  "bugs": {
+    "url": "https://github.com/warleymts/treino-no-gas/issues"
+  },
+  "homepage": "https://github.com/warleymts/treino-no-gas#readme"
 }
