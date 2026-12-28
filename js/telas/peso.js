@@ -4,6 +4,7 @@ import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha } from '../nav.js';
 import { Folha, Ico, Passo, ManometroImc, FolhaSaudePeso } from '../pecas.js';
+import { somUi, iphone, android } from '../aparelho.js';
 import { Linha } from '../graficos.js';
 const { E } = A;
 
@@ -62,7 +63,7 @@ export function Peso() {
           : html`Você está <b>${L.mostra(-distMeta, 1)} kg abaixo</b> da sua meta de ${L.mostra(metaKg, 1)} kg.`}</p>`}
 
       <button type="button" class="bt gas grande" style="margin-top:14px" onClick=${abrirRegistro}><${Ico} n="mais"/>Registrar peso</button>
-      <button type="button" class="bt linha" style="margin-top:8px" onClick=${() => abreFolha(FolhaSaudePeso, { kg: ultima.kg })}><${Ico} n="coracao"/>Sincronizar com Saúde (iPhone)</button>
+      <button type="button" class="bt linha" style="margin-top:8px" onClick=${() => abreFolha(FolhaSaudePeso, { kg: ultima.kg })}><${Ico} n="coracao"/>${iphone ? 'Sincronizar com Saúde (iPhone)' : android ? 'Sincronizar com Saúde (Android)' : 'Sincronizar com Saúde'}</button>
     </div>
 
     <div class="numeros">
@@ -113,6 +114,7 @@ function ComecoPeso({ alturaInicial, pesoInicial, metaInicial }) {
   const salva = ev => {
     ev.preventDefault();
     if (!(altura >= 50 && altura <= 260) || !(kg >= 20 && kg <= 400)) return;
+    somUi('salva');
     A.ajustaCorpo({ alturaCm: altura, metaKg: metaKg || null });
     if (!pesoInicial || Math.abs(kg - pesoInicial) >= 0.05 || !E.pesagens.length) {
       A.registraPesagem({ dia: E.hoje, kg, obs: '' });
@@ -151,6 +153,7 @@ export function RegistraPeso({ pesagem = null, kgInicial = 70, obsInicial = '' }
   const salva = ev => {
     ev.preventDefault();
     if (!(kg >= 20 && kg <= 400)) return;
+    somUi('salva');
     if (pesagem) A.editaPesagem(pesagem.id, { dia, kg, obs });
     else A.registraPesagem({ dia, kg, obs });
     fechaFolha(true);
@@ -163,7 +166,7 @@ export function RegistraPeso({ pesagem = null, kgInicial = 70, obsInicial = '' }
       <label class="campo"><span>Data</span><input type="date" value=${dia} max=${E.hoje} onInput=${ev => poeDia(ev.target.value || E.hoje)}/></label>
       <label class="campo"><span>Nota (opcional)</span><input value=${obs} maxlength="120" enterkeyhint="done" autocomplete="off" placeholder="Ex.: em jejum, após treino" onInput=${ev => poeObs(ev.target.value)}/></label>
       <button type="submit" class="bt gas grande"><${Ico} n="ok"/>${pesagem ? 'Salvar alteração' : 'Salvar peso'}</button>
-      ${pesagem && html`<button type="button" class="bt perigo" onClick=${() => { fechaFolha(); A.apagaPesagem(pesagem); }}><${Ico} n="lixo"/>Apagar pesagem</button>`}
+      ${pesagem && html`<button type="button" class="bt perigo" onClick=${() => { somUi('apaga'); fechaFolha(); A.apagaPesagem(pesagem); }}><${Ico} n="lixo"/>Apagar pesagem</button>`}
     </form>
   </${Folha}>`;
 }
@@ -174,6 +177,7 @@ function EditaPerfilCorpo() {
   const faixa = L.faixaSaudavelKg(altura);
   const salva = ev => {
     ev.preventDefault();
+    somUi('salva');
     A.ajustaCorpo({ alturaCm: altura, metaKg: metaKg && metaKg >= 20 ? metaKg : null });
     A.avisa('Altura e meta atualizadas');
     fechaFolha();

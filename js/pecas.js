@@ -2,7 +2,8 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from './vendor/preact-htm.js';
 import { E, ex as acha, urlFoto, poeFoto, tiraFoto, entrarComGoogle, sairDaConta, urlParaAbrir, emIframe, avisa } from './estado.js';
 import { abreFolha, fechaFolha } from './nav.js';
-import { mostra, num, calculaAnilhas, mensagemCompartilhar, duracaoSessaoMin, caloriasEstimadas, urlAtalhoTreino, urlAtalhoPeso, pesagensOrdenadas } from './logica.js';
+import { somUi, plataforma } from './aparelho.js';
+import { mostra, num, calculaAnilhas, mensagemCompartilhar, duracaoSessaoMin, caloriasEstimadas, urlAtalhoTreino, urlAtalhoPeso, pesagensOrdenadas, URL_CRIAR_ATALHO, URL_HEALTH_CONNECT, urlAppAndroid, geraTcxTreino, geraCsvPesagens } from './logica.js';
 
 /* ---------- ícones (traço de 2 px, como os desenhos) ---------- */
 const TRACOS = {
@@ -89,24 +90,31 @@ function FolhaFoto({ id }) {
       <label class="bt linha"><${Ico} n="camera"/>Tirar outra<input type="file" accept="image/*" capture="environment" onChange=${recebe(id)}/></label>
       <label class="bt linha"><${Ico} n="galeria"/>Da galeria<input type="file" accept="image/*" onChange=${recebe(id)}/></label>
     </div>
-    <button type="button" class="bt perigo" onClick=${async () => { fechaFolha(); await tiraFoto(id); }}><${Ico} n="lixo"/>Apagar foto</button>
+    <button type="button" class="bt perigo" onClick=${async () => { somUi('apaga'); fechaFolha(); await tiraFoto(id); }}><${Ico} n="lixo"/>Apagar foto</button>
   </${Folha}>`;
 }
 
 /* ---------- janelas ---------- */
 export function Folha({ titulo, alta, children, pe, classe = '' }) {
   const r = useRef();
-  useLayoutEffect(() => { const d = r.current; if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); } return () => { if (d.open) d.close?.(); }; }, []);
-  return html`<dialog ref=${r} class=${`folha ${alta ? 'alta' : ''} ${classe}`} aria-label=${titulo} onCancel=${ev => { if (ev.target === r.current) { ev.preventDefault(); fechaFolha(); } }} onClose=${ev => { if (ev.target === r.current) fechaFolha(); }} onClick=${ev => { if (ev.target === r.current) fechaFolha(); }}>
+  useLayoutEffect(() => {
+    const d = r.current;
+    if (!d.open) {
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+      somUi('folha', { soSePronto: true });
+    }
+    return () => { if (d.open) d.close?.(); };
+  }, []);
+  return html`<dialog ref=${r} class=${`folha ${alta ? 'alta' : ''} ${classe}`} aria-label=${titulo} onCancel=${ev => { if (ev.target === r.current) { ev.preventDefault(); somUi('fecha'); fechaFolha(); } }} onClose=${ev => { if (ev.target === r.current) fechaFolha(); }} onClick=${ev => { if (ev.target === r.current) { somUi('fecha'); fechaFolha(); } }}>
     <div class="folha-dentro">
-      <header><h2 tabindex="-1" autofocus>${titulo}</h2><button type="button" class="so-ico" aria-label="Fechar" onClick=${() => fechaFolha()}><${Ico} n="x"/></button></header>
+      <header><h2 tabindex="-1" autofocus>${titulo}</h2><button type="button" class="so-ico" aria-label="Fechar" onClick=${() => { somUi('fecha'); fechaFolha(); }}><${Ico} n="x"/></button></header>
       <div class="folha-corpo">${children}</div>
       ${pe && html`<footer>${pe}</footer>`}
     </div>
   </dialog>`;
 }
 export function Confirma({ titulo, texto, sim, perigo }) {
-  return html`<${Folha} titulo=${titulo}><p>${texto}</p><button type="button" class=${'bt ' + (perigo ? 'perigo-cheio' : 'gas')} onClick=${() => fechaFolha(true)}>${sim}</button><button type="button" class="bt linha" onClick=${() => fechaFolha()}>Cancelar</button></${Folha}>`;
+  return html`<${Folha} titulo=${titulo}><p>${texto}</p><button type="button" class=${'bt ' + (perigo ? 'perigo-cheio' : 'gas')} onClick=${() => { somUi(perigo ? 'apaga' : 'salva'); fechaFolha(true); }}>${sim}</button><button type="button" class="bt linha" onClick=${() => { somUi('fecha'); fechaFolha(); }}>Cancelar</button></${Folha}>`;
 }
 export const confirma = p => abreFolha(Confirma, p);
 
@@ -118,7 +126,7 @@ export function BotaoGoogle({ texto = 'Entrar com Google', classe = 'bt linha', 
     vai(true);
     const ok = await entrarComGoogle();
     vai(false);
-    if (ok) aoEntrar?.();
+    if (ok) { somUi('salva'); aoEntrar?.(); }
   };
   return html`<div class="google-bloco">
     <button type="button" class=${classe + ' bt-google'} disabled=${indo} onClick=${entra}><${LogoGoogle}/><span>${indo ? 'Abrindo Google…' : texto}</span></button>
@@ -138,7 +146,7 @@ export function FolhaConta() {
       <p class="selo-estado st-ok"><${Ico} n="nuvem" t=${18}/><span>${rotuloEstado}</span></p>
       <p class="nota">Sua ficha, treinos, regulagens e pesagens ficam salvos na sua conta e aparecem em qualquer celular em que você entrar.</p>
       ${E.nuvem.erro && html`<p class="erro" role="alert">${E.nuvem.erro}</p>`}
-      <button type="button" class="bt perigo" onClick=${async () => { fechaFolha(); await sairDaConta(); }}><${Ico} n="sair"/>Sair da conta</button>
+      <button type="button" class="bt perigo" onClick=${async () => { somUi('apaga'); fechaFolha(); await sairDaConta(); }}><${Ico} n="sair"/>Sair da conta</button>
     ` : html`
       <p>Entre com sua conta Google para ver sua saudação ao abrir o app e sincronizar ficha, treinos e acompanhamento de peso entre dispositivos.</p>
       <p class="nota">Seus dados atuais deste aparelho são enviados automaticamente no primeiro login.</p>
@@ -148,7 +156,7 @@ export function FolhaConta() {
 }
 
 /* ---------- compartilhar aplicativo ---------- */
-function linkDoApp() {
+export function linkDoApp() {
   try {
     const u = new URL(window.location.href);
     u.hash = '';
@@ -159,7 +167,7 @@ function linkDoApp() {
   }
 }
 
-async function copiaTexto(texto) {
+export async function copiaTexto(texto) {
   if (navigator.clipboard?.writeText) {
     try { await navigator.clipboard.writeText(texto); return true; } catch { /* fallback abaixo */ }
   }
@@ -178,6 +186,7 @@ async function copiaTexto(texto) {
 export function FolhaCompartilhar() {
   const m = mensagemCompartilhar(linkDoApp());
   const compartilhar = async () => {
+    somUi('salva');
     if (navigator.share) {
       try {
         await navigator.share({ title: m.titulo, text: m.texto, url: m.url });
@@ -192,6 +201,7 @@ export function FolhaCompartilhar() {
     if (ok) fechaFolha();
   };
   const copiar = async () => {
+    somUi('salva');
     const ok = await copiaTexto(m.completo);
     avisa(ok ? 'Mensagem e link copiados!' : 'Não consegui copiar agora.');
     if (ok) fechaFolha();
@@ -208,102 +218,227 @@ export function FolhaCompartilhar() {
   </${Folha}>`;
 }
 
-/* ---------- Apple Saúde / Fitness via Atalhos (iPhone) ---------- */
+/* ---------- Saúde e Fitness: iPhone (Apple Saúde / Atalhos) + Android (Conexão Saúde / Fit / Samsung) ---------- */
+const usaPontoDecimal = () => {
+  try { return Intl.NumberFormat().format(1.5).includes('.'); } catch { return false; }
+};
+const leuAtalho = k => { try { return localStorage.getItem('nogas.atalho.' + k) === '1'; } catch { return false; } };
+const marcaAtalho = k => { try { localStorage.setItem('nogas.atalho.' + k, '1'); } catch { /* ok */ } };
+const modoPadraoSaude = () => (plataforma === 'android' ? 'android' : 'ios');
+
+const URL_GOOGLE_FIT = urlAppAndroid('com.google.android.apps.fitness');
+const URL_SAMSUNG_HEALTH = urlAppAndroid('com.sec.android.app.shealth');
+
+async function entregaArquivo(arq, titulo, avisoOk) {
+  somUi('salva');
+  if (navigator.canShare?.({ files: [arq] })) {
+    try { await navigator.share({ files: [arq], title: titulo }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const u = URL.createObjectURL(arq), a = document.createElement('a');
+  a.href = u; a.download = arq.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 3e4);
+  avisa(avisoOk);
+}
+
+function BotaoCriarAtalho({ nome }) {
+  return html`<a class="bt linha compacto" href=${URL_CRIAR_ATALHO} onClick=${() => { somUi('salva'); copiaTexto(nome); avisa(`Nome “${nome}” copiado — cole no topo do atalho`); }}><${Ico} n="mais" t=${18}/>Copiar nome e criar no Shortcuts (+)</a>`;
+}
+
 function PassosAtalhoTreino() {
-  return html`<ol class="passos">
-    <li>Abra o app <b>Atalhos</b> do iPhone e toque em <b>+</b> para criar um atalho.</li>
-    <li>Toque no nome no topo e renomeie exatamente para <b>No Gas Treino</b> <button type="button" class="bt-chip" onClick=${async () => { await copiaTexto('No Gas Treino'); avisa('Nome “No Gas Treino” copiado'); }}>Copiar nome</button>.</li>
-    <li>Adicione a ação <b>Registrar Treino</b>: em <b>Tipo</b> escolha <b>Treino de Força Tradicional</b> e em <b>Duração</b> toque e escolha <b>Entrada do Atalho</b> (em minutos). Toque em <b>OK</b>.</li>
-  </ol>`;
+  return html`<div class="guia-passos">
+    <${BotaoCriarAtalho} nome="No Gas Treino"/>
+    <ol class="passos">
+      <li>Toque no nome no topo do novo atalho e cole exatamente: <b>No Gas Treino</b> <button type="button" class="bt-chip" onClick=${async () => { somUi('salva'); await copiaTexto('No Gas Treino'); avisa('Nome “No Gas Treino” copiado'); }}>Copiar</button></li>
+      <li>Adicione a ação <b>Registrar Treino</b> (ou <b>Log Workout</b> em inglês).</li>
+      <li>Em <b>Tipo / Type</b> escolha <b>Treino de Força Tradicional</b> (<b>Traditional Strength Training</b>); em <b>Duração / Duration</b> toque e escolha <b>Entrada do Atalho</b> (<b>Shortcut Input</b>) em minutos. Toque em <b>OK / Done</b>.</li>
+    </ol>
+  </div>`;
 }
 
 function PassosAtalhoPeso() {
-  return html`<ol class="passos">
-    <li>Abra o app <b>Atalhos</b> do iPhone e toque em <b>+</b> para criar um atalho.</li>
-    <li>Renomeie o atalho exatamente para <b>No Gas Peso</b> <button type="button" class="bt-chip" onClick=${async () => { await copiaTexto('No Gas Peso'); avisa('Nome “No Gas Peso” copiado'); }}>Copiar nome</button>.</li>
-    <li>Adicione a ação <b>Registrar Amostra de Saúde</b>: em <b>Tipo</b> escolha <b>Peso</b> e em <b>Valor</b> escolha <b>Entrada do Atalho</b> (em kg). Toque em <b>OK</b>.</li>
-  </ol>`;
+  return html`<div class="guia-passos">
+    <${BotaoCriarAtalho} nome="No Gas Peso"/>
+    <ol class="passos">
+      <li>Toque no nome no topo do novo atalho e cole exatamente: <b>No Gas Peso</b> <button type="button" class="bt-chip" onClick=${async () => { somUi('salva'); await copiaTexto('No Gas Peso'); avisa('Nome “No Gas Peso” copiado'); }}>Copiar</button></li>
+      <li>Adicione a ação <b>Registrar Amostra de Saúde</b> (ou <b>Log Health Sample</b> em inglês).</li>
+      <li>Em <b>Tipo / Type</b> escolha <b>Peso</b> (<b>Weight</b>); em <b>Valor / Value</b> escolha <b>Entrada do Atalho</b> (<b>Shortcut Input</b>) em <b>kg</b>. Toque em <b>OK / Done</b>.</li>
+    </ol>
+  </div>`;
 }
 
 function PassosImportarPeso() {
   const base = `${linkDoApp()}?kg=`;
-  return html`<ol class="passos">
-    <li>No app <b>Atalhos</b>, crie um atalho chamado <b>Trazer Peso pro No Gas</b>.</li>
-    <li>Adicione <b>Buscar Amostras de Saúde</b> → Tipo: <b>Peso</b>, Ordenar por: <b>Data de Início</b> (<b>Mais Recente</b>), Limite: <b>1</b>.</li>
-    <li>Adicione <b>Abrir URLs</b> com o endereço abaixo seguido da variável <b>Amostras de Saúde</b> (toque nela e escolha <b>Valor</b>):
-      <div class="previa-share" style="margin-top:6px;padding:8px 10px">${base}</div>
-      <button type="button" class="bt linha compacto" style="margin-top:6px" onClick=${async () => { await copiaTexto(base); avisa('Link de importação copiado'); }}><${Ico} n="copia" t=${18}/>Copiar link base</button>
-    </li>
-  </ol>`;
+  return html`<div class="guia-passos">
+    <${BotaoCriarAtalho} nome="Trazer Peso pro No Gas"/>
+    <ol class="passos">
+      <li>Renomeie o novo atalho para <b>Trazer Peso pro No Gas</b>.</li>
+      <li>Adicione <b>Buscar Amostras de Saúde</b> (<b>Find Health Samples</b>) → Tipo/Type: <b>Peso / Weight</b>, Ordenar/Sort by: <b>Data de Início / Start Date</b> (<b>Mais Recente / Latest First</b>), Limite/Limit: <b>1</b>.</li>
+      <li>Adicione <b>Abrir URLs</b> (<b>Open URLs</b>) com o link abaixo seguido da variável <b>Amostras de Saúde / Health Samples</b> (toque nela e escolha <b>Valor / Value</b>):
+        <div class="previa-share" style="margin-top:6px;padding:8px 10px">${base}</div>
+        <button type="button" class="bt linha compacto" style="margin-top:6px" onClick=${async () => { somUi('salva'); await copiaTexto(base); avisa('Link de importação copiado'); }}><${Ico} n="copia" t=${18}/>Copiar link base</button>
+      </li>
+    </ol>
+  </div>`;
+}
+
+function GuiaAndroidConexao() {
+  const base = `${linkDoApp()}?kg=`;
+  return html`<div class="guia-passos">
+    <p class="nota">No Android, navegadores ainda não gravam direto na <b>Conexão Saúde (Health Connect)</b>. Você pode usar 2 caminhos rápidos:</p>
+    <ol class="passos">
+      <li><b>Treino (.tcx):</b> exporte o arquivo <code>.tcx</code> e envie para <b>Strava</b>, <b>Garmin</b> ou <b>Health Sync</b> conectados à <b>Conexão Saúde</b> — eles sincronizam automaticamente com <b>Google Fit</b> e <b>Samsung Health</b>.</li>
+      <li><b>Registro direto:</b> toque em <b>Google Fit</b> ou <b>Samsung Health</b> abaixo; o No Gás já copia o resumo (duração/calorias ou peso) e abre o app direto no seu Android.</li>
+      <li><b>Puxar peso para o No Gás (opcional):</b> em automações como MacroDroid ou Tasker, abra o link <code>${base}80.2</code> trocando pelo seu peso atual.</li>
+    </ol>
+  </div>`;
 }
 
 export function FolhaSaudeTreino({ s }) {
   const minInicial = duracaoSessaoMin(s, E.meus);
   const [min, poeMin] = useState(minInicial);
+  const [modo, poeModo] = useState(modoPadraoSaude);
+  const [pronto, poePronto] = useState(() => leuAtalho('treino'));
   const ultimoPeso = pesagensOrdenadas(E.pesagens).at(-1)?.kg ?? 75;
   const soCardio = s?.itens?.length > 0 && s.itens.every(i => acha(i.ex).tipo === 'a');
   const kcal = caloriasEstimadas(min, ultimoPeso, soCardio);
   const href = urlAtalhoTreino(min);
+  const resumoTxt = `${s?.nome || 'Treino'} (${soCardio ? 'Cardio' : 'Musculação'}) · ${min} min · ~${kcal} kcal`;
 
-  return html`<${Folha} titulo="Salvar no Fitness (iPhone)">
+  const exportaTcx = () => {
+    const xml = geraTcxTreino({ s, min, kcal, cardio: soCardio, nota: `${resumoTxt} — No Gás` });
+    const arq = new File([xml], `no-gas-${s?.dia || E.hoje}.tcx`, { type: 'application/vnd.garmin.tcx+xml' });
+    entregaArquivo(arq, `Treino ${s?.nome || 'No Gás'}`, 'Treino .tcx salvo para importar no Strava / Saúde');
+  };
+
+  const titulo = modo === 'android' ? 'Salvar no Saúde (Android)' : 'Salvar no Fitness (iPhone)';
+
+  return html`<${Folha} titulo=${titulo}>
+    ${plataforma === 'outro' && html`<${Opcoes} rotulo="Tipo de aparelho" opcoes=${[['ios', 'iPhone'], ['android', 'Android']]} valor=${modo} aoMudar=${poeModo}/>`}
     <div class="saude-resumo">
       <div><span>Duração</span><b>${min} min</b></div>
       <div><span>Calorias est.</span><b>~${kcal} kcal</b></div>
       <div><span>Modalidade</span><b>${soCardio ? 'Cardio' : 'Musculação'}</b></div>
     </div>
     <div class="campo"><span>Ajustar duração enviada</span><${Passo} rotulo="minutos do treino" un="min" min=${1} max=${300} passo=${5} valor=${min} aoMudar=${v => poeMin(v ?? minInicial)}/></div>
-    <a class="bt gas grande" href=${href}><${Ico} n="coracao"/>Enviar para o Apple Fitness</a>
-    <details class="guia-atalho">
-      <summary>Primeira vez? Configure em 20 segundos</summary>
-      <div class="guia-corpo">
-        <p class="nota">A Apple não deixa sites gravarem direto no Saúde, então o No Gás chama um atalho nativo de 1 ação no seu iPhone (você cria só uma vez):</p>
-        <${PassosAtalhoTreino}/>
+    ${modo === 'ios' ? html`
+      <a class="bt gas grande" href=${href} onClick=${() => { somUi('salva'); marcaAtalho('treino'); poePronto(true); }}><${Ico} n="coracao"/>Enviar para o Apple Fitness</a>
+      ${!pronto && html`<p class="nota">Se aparecer “Could not find the shortcut”, crie o atalho <b>No Gas Treino</b> 1 única vez abaixo (leva 20 s):</p>`}
+      <details class="guia-atalho" open=${!pronto}>
+        <summary>${pronto ? 'Ver passos do atalho “No Gas Treino”' : '1ª vez: criar o atalho “No Gas Treino” (20 s)'}</summary>
+        <div class="guia-corpo">
+          <p class="nota">A Apple não permite que sites criem atalhos ou gravem direto no Saúde; você cria este atalho de 1 ação só uma vez:</p>
+          <${PassosAtalhoTreino}/>
+        </div>
+      </details>
+    ` : html`
+      <button type="button" class="bt gas grande" onClick=${exportaTcx}><${Ico} n="sobe"/>Exportar treino (.tcx)</button>
+      <div class="linha-bt">
+        <a class="bt linha compacto" href=${URL_GOOGLE_FIT} onClick=${() => { somUi('salva'); copiaTexto(resumoTxt); avisa('Resumo copiado — abrindo Google Fit'); }}>Google Fit</a>
+        <a class="bt linha compacto" href=${URL_SAMSUNG_HEALTH} onClick=${() => { somUi('salva'); copiaTexto(resumoTxt); avisa('Resumo copiado — abrindo Samsung Health'); }}>Samsung Health</a>
       </div>
-    </details>
+      <a class="bt linha compacto" href=${URL_HEALTH_CONNECT} onClick=${() => { somUi('clique'); copiaTexto(resumoTxt); }}><${Ico} n="coracao" t=${18}/>Abrir Conexão Saúde (Health Connect)</a>
+      <details class="guia-atalho">
+        <summary>Como funciona na Conexão Saúde do Android?</summary>
+        <div class="guia-corpo"><${GuiaAndroidConexao}/></div>
+      </details>
+    `}
   </${Folha}>`;
 }
 
 export function FolhaSaudePeso({ kg }) {
   const [valor, poeValor] = useState(kg || 75);
-  const href = urlAtalhoPeso(valor);
-  return html`<${Folha} titulo="Apple Saúde (iPhone)">
+  const [modo, poeModo] = useState(modoPadraoSaude);
+  const [pronto, poePronto] = useState(() => leuAtalho('peso'));
+  const href = urlAtalhoPeso(valor, { ponto: usaPontoDecimal() });
+  const pesoTxt = `${mostra(valor, 1)} kg`;
+
+  const exportaCsv = () => {
+    const lista = E.pesagens.length ? E.pesagens : [{ dia: E.hoje, kg: valor, obs: '' }];
+    const csv = geraCsvPesagens(lista, E.corpo.alturaCm);
+    const arq = new File([csv], `no-gas-peso-${E.hoje}.csv`, { type: 'text/csv;charset=utf-8' });
+    entregaArquivo(arq, 'Histórico de peso — No Gás', 'Histórico de peso (.csv) salvo');
+  };
+
+  const titulo = modo === 'android' ? 'Saúde no Android' : 'Apple Saúde (iPhone)';
+
+  return html`<${Folha} titulo=${titulo}>
+    ${plataforma === 'outro' && html`<${Opcoes} rotulo="Tipo de aparelho" opcoes=${[['ios', 'iPhone'], ['android', 'Android']]} valor=${modo} aoMudar=${poeModo}/>`}
     <div class="campo"><span>Peso para enviar ao Saúde</span><${Passo} rotulo="peso em quilos" un="kg" min=${20} max=${400} passo=${0.1} valor=${valor} aoMudar=${v => poeValor(v ?? 75)}/></div>
-    <a class="bt gas grande" href=${href}><${Ico} n="coracao"/>Enviar ${mostra(valor, 1)} kg para o Saúde</a>
-    <details class="guia-atalho">
-      <summary>Primeira vez? Crie o atalho “No Gas Peso”</summary>
-      <div class="guia-corpo">
-        <p class="nota">Configure uma única vez no app Atalhos do iPhone (leva 20 segundos):</p>
-        <${PassosAtalhoPeso}/>
+    ${modo === 'ios' ? html`
+      <a class="bt gas grande" href=${href} onClick=${() => { somUi('salva'); marcaAtalho('peso'); poePronto(true); }}><${Ico} n="coracao"/>Enviar ${pesoTxt} para o Saúde</a>
+      ${!pronto && html`<p class="nota">Se aparecer “Could not find the shortcut”, crie o atalho <b>No Gas Peso</b> 1 única vez abaixo:</p>`}
+      <details class="guia-atalho" open=${!pronto}>
+        <summary>${pronto ? 'Ver passos do atalho “No Gas Peso”' : '1ª vez: criar o atalho “No Gas Peso” (20 s)'}</summary>
+        <div class="guia-corpo">
+          <p class="nota">Configure uma única vez no app Atalhos / Shortcuts do iPhone:</p>
+          <${PassosAtalhoPeso}/>
+        </div>
+      </details>
+      <details class="guia-atalho">
+        <summary>Quer trazer o peso do Saúde pro No Gás?</summary>
+        <div class="guia-corpo">
+          <p class="nota">Você também pode puxar seu peso mais recente do Apple Saúde direto para o No Gás:</p>
+          <${PassosImportarPeso}/>
+        </div>
+      </details>
+    ` : html`
+      <a class="bt gas grande" href=${URL_GOOGLE_FIT} onClick=${() => { somUi('salva'); copiaTexto(pesoTxt); avisa(`Peso (${pesoTxt}) copiado — abrindo Google Fit`); }}><${Ico} n="coracao"/>Copiar ${pesoTxt} e abrir Google Fit</a>
+      <div class="linha-bt">
+        <a class="bt linha compacto" href=${URL_SAMSUNG_HEALTH} onClick=${() => { somUi('salva'); copiaTexto(pesoTxt); avisa(`Peso (${pesoTxt}) copiado — abrindo Samsung Health`); }}>Samsung Health</a>
+        <button type="button" class="bt linha compacto" onClick=${exportaCsv}><${Ico} n="sobe" t=${18}/>Exportar CSV</button>
       </div>
-    </details>
-    <details class="guia-atalho">
-      <summary>Quer trazer o peso do Saúde pro No Gás?</summary>
-      <div class="guia-corpo">
-        <p class="nota">Você também pode puxar seu peso mais recente do Apple Saúde direto para o No Gás:</p>
-        <${PassosImportarPeso}/>
-      </div>
-    </details>
+      <a class="bt linha compacto" href=${URL_HEALTH_CONNECT} onClick=${() => { somUi('clique'); copiaTexto(pesoTxt); }}><${Ico} n="coracao" t=${18}/>Abrir Conexão Saúde (Health Connect)</a>
+      <details class="guia-atalho">
+        <summary>Como funciona na Conexão Saúde do Android?</summary>
+        <div class="guia-corpo"><${GuiaAndroidConexao}/></div>
+      </details>
+    `}
   </${Folha}>`;
 }
 
 export function FolhaGuiaSaude() {
+  const [modo, poeModo] = useState(modoPadraoSaude);
   const ultimoPeso = pesagensOrdenadas(E.pesagens).at(-1)?.kg ?? 75;
-  return html`<${Folha} titulo="Apple Saúde e Fitness" alta>
-    <p>O iPhone não permite que sites gravem direto no app Saúde, mas o app nativo <b>Atalhos</b> grava seus treinos (fechando os anéis do Fitness) e seu peso em 1 toque.</p>
-    <div class="guia-bloco">
-      <h3>1. Enviar treinos (No Gas Treino)</h3>
-      <${PassosAtalhoTreino}/>
-      <a class="bt linha compacto" href=${urlAtalhoTreino(45)}><${Ico} n="coracao" t=${18}/>Testar atalho de treino (45 min)</a>
-    </div>
-    <div class="guia-bloco">
-      <h3>2. Enviar peso (No Gas Peso)</h3>
-      <${PassosAtalhoPeso}/>
-      <a class="bt linha compacto" href=${urlAtalhoPeso(ultimoPeso)}><${Ico} n="coracao" t=${18}/>Testar atalho de peso (${mostra(ultimoPeso, 1)} kg)</a>
-    </div>
-    <div class="guia-bloco">
-      <h3>3. Opcional: puxar peso do Saúde</h3>
-      <${PassosImportarPeso}/>
-    </div>
+  const exportaCsv = () => {
+    const lista = E.pesagens.length ? E.pesagens : [{ dia: E.hoje, kg: ultimoPeso, obs: '' }];
+    const csv = geraCsvPesagens(lista, E.corpo.alturaCm);
+    const arq = new File([csv], `no-gas-peso-${E.hoje}.csv`, { type: 'text/csv;charset=utf-8' });
+    entregaArquivo(arq, 'Histórico de peso — No Gás', 'Histórico de peso (.csv) salvo');
+  };
+  return html`<${Folha} titulo="Saúde e Fitness" alta>
+    <${Opcoes} rotulo="Escolher sistema do celular" opcoes=${[['ios', 'iPhone (Apple Saúde)'], ['android', 'Android (Conexão Saúde)']]} valor=${modo} aoMudar=${poeModo}/>
+    ${modo === 'ios' ? html`
+      <p>O iPhone não permite que sites criem atalhos ou gravem direto no app Saúde. Crie estes atalhos de 1 ação <b>uma única vez</b> no app <b>Atalhos (Shortcuts)</b> — depois, tudo sincroniza em 1 toque.</p>
+      <div class="guia-bloco">
+        <h3>1. Enviar treinos (No Gas Treino)</h3>
+        <${PassosAtalhoTreino}/>
+        <a class="bt gas compacto" href=${urlAtalhoTreino(45)} onClick=${() => { somUi('salva'); marcaAtalho('treino'); }}><${Ico} n="coracao" t=${18}/>Testar depois de criar (45 min)</a>
+      </div>
+      <div class="guia-bloco">
+        <h3>2. Enviar peso (No Gas Peso)</h3>
+        <${PassosAtalhoPeso}/>
+        <a class="bt gas compacto" href=${urlAtalhoPeso(ultimoPeso, { ponto: usaPontoDecimal() })} onClick=${() => { somUi('salva'); marcaAtalho('peso'); }}><${Ico} n="coracao" t=${18}/>Testar depois de criar (${mostra(ultimoPeso, 1)} kg)</a>
+      </div>
+      <div class="guia-bloco">
+        <h3>3. Opcional: puxar peso do Saúde</h3>
+        <${PassosImportarPeso}/>
+      </div>
+    ` : html`
+      <p>No Android, o No Gás integra com <b>Conexão Saúde (Health Connect)</b>, <b>Google Fit</b> e <b>Samsung Health</b> via exportação padrão de treinos (<code>.tcx</code>), histórico de peso (<code>.csv</code>) e abertura direta dos apps.</p>
+      <div class="guia-bloco">
+        <h3>1. Abrir seus apps de saúde</h3>
+        <div class="linha-bt">
+          <a class="bt linha compacto" href=${URL_GOOGLE_FIT}>Google Fit</a>
+          <a class="bt linha compacto" href=${URL_SAMSUNG_HEALTH}>Samsung Health</a>
+        </div>
+        <a class="bt gas compacto" href=${URL_HEALTH_CONNECT}><${Ico} n="coracao" t=${18}/>Abrir Conexão Saúde (Health Connect)</a>
+      </div>
+      <div class="guia-bloco">
+        <h3>2. Exportar dados e conectar apps</h3>
+        <${GuiaAndroidConexao}/>
+        <button type="button" class="bt linha compacto" onClick=${exportaCsv}><${Ico} n="sobe" t=${18}/>Exportar histórico de peso (.csv)</button>
+      </div>
+    `}
   </${Folha}>`;
 }
 
@@ -338,7 +473,7 @@ export function Passo({ rotulo, valor, passo = 1, min = 0, max = 999, un = '', v
   const [txt, poe] = useState(null), vivo = useRef({}), dedo = useRef({});
   Object.assign(vivo.current, { valor, aoMudar, passo, txt });
   const cabe = n => Math.min(max, Math.max(min, n));
-  const anda = s => { const { valor: v, passo: p } = vivo.current, d = typeof p === 'function' ? p(v, s) : p; poe(null); vivo.current.aoMudar(cabe(+((v ?? (s > 0 ? min : min + d)) + s * d).toFixed(2))); };
+  const anda = s => { const { valor: v, passo: p } = vivo.current, d = typeof p === 'function' ? p(v, s) : p; poe(null); somUi(s > 0 ? 'passoMais' : 'passoMenos'); vivo.current.aoMudar(cabe(+((v ?? (s > 0 ? min : min + d)) + s * d).toFixed(2))); };
   const manda = t => { const n = num(t); if (t.trim() === '') vivo.current.aoMudar(min > 0 ? vivo.current.antes : null); else if (n != null) vivo.current.aoMudar(cabe(n)); };
   const solta = () => { clearTimeout(dedo.current.t); clearInterval(dedo.current.r); };
   useEffect(() => () => { solta(); if (noFim && vivo.current.txt != null) manda(vivo.current.txt); }, []);
@@ -352,8 +487,8 @@ export function Passo({ rotulo, valor, passo = 1, min = 0, max = 999, un = '', v
       onBlur=${() => { if (noFim && txt !== null) manda(txt); poe(null); }} onKeydown=${ev => { if (ev.key === 'Enter') ev.target.blur(); }}/><span>${un}</span></label>
     ${bt(1, 'Aumentar')}</div>`;
 }
-export const Opcoes = ({ rotulo, opcoes, valor, aoMudar }) => html`<div class="opcoes" role="group" aria-label=${rotulo}>${opcoes.map(([v, t]) => html`<button key=${v} type="button" aria-pressed=${v === valor} onClick=${() => aoMudar(v)}>${t}</button>`)}</div>`;
-export const Chave = ({ rotulo, nota, ligado, aoMudar }) => html`<label class="chave"><span><b>${rotulo}</b>${nota && html`<small>${nota}</small>`}</span><input type="checkbox" role="switch" checked=${ligado} onChange=${ev => aoMudar(ev.target.checked)}/><i aria-hidden="true"></i></label>`;
+export const Opcoes = ({ rotulo, opcoes, valor, aoMudar }) => html`<div class="opcoes" role="group" aria-label=${rotulo}>${opcoes.map(([v, t]) => html`<button key=${v} type="button" aria-pressed=${v === valor} onClick=${() => { somUi('aba'); aoMudar(v); }}>${t}</button>`)}</div>`;
+export const Chave = ({ rotulo, nota, ligado, aoMudar }) => html`<label class="chave"><span><b>${rotulo}</b>${nota && html`<small>${nota}</small>`}</span><input type="checkbox" role="switch" checked=${ligado} onChange=${ev => { const ok = ev.target.checked; aoMudar(ok); somUi(ok ? 'liga' : 'desliga'); }}/><i aria-hidden="true"></i></label>`;
 
 /* ---------- instalação de gás ---------- */
 /** Registro: alavanca atravessada = fechado, alinhada ao cano = aberto */

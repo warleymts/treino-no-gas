@@ -42,6 +42,33 @@ test('Apple Saúde / Atalhos: duração, calorias, URLs e leitura de peso', () =
   assert.equal(L.lePesoDaUrl('?kg=5', ''), null);
 });
 
+test('cartão Tá pago!: mensagem inclui resumo e link do app', () => {
+  const m = L.mensagemPago(
+    { nome: 'Peito e tríceps', duracaoTxt: '48 min', series: 14, vol: 5400, sem: 3, meta: 3, seq: 4, rec: 2 },
+    'https://treino-no-gas.example/'
+  );
+  assert.match(m.texto, /Tá pago! Peito e tríceps \(48 min · 14 séries · 5\.400 kg\)/);
+  assert.match(m.texto, /Meta da semana batida \(3\/3\) · 4 semanas seguidas/);
+  assert.match(m.texto, /2 novos recordes pessoais/);
+  assert.match(m.texto, /https:\/\/treino-no-gas\.example\//);
+});
+
+test('Saúde Android/iOS: detecção de dispositivo, intents, TCX e CSV', () => {
+  assert.equal(L.detectaPlataforma('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'), 'ios');
+  assert.equal(L.detectaPlataforma('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 5), 'ios');
+  assert.equal(L.detectaPlataforma('Mozilla/5.0 (Linux; Android 15; Pixel 9)'), 'android');
+  assert.equal(L.detectaPlataforma('Mozilla/5.0 (X11; Linux x86_64)'), 'outro');
+  assert.match(L.urlAppAndroid('com.google.android.apps.fitness'), /^intent:\/\/#Intent;package=com\.google\.android\.apps\.fitness;/);
+  const tcx = L.geraTcxTreino({ s: { nome: 'Costas & Bíceps', inicio: Date.UTC(2026, 11, 28, 12, 0, 0) }, min: 50, kcal: 320, cardio: false });
+  assert.match(tcx, /<Activity Sport="Other">/);
+  assert.match(tcx, /<TotalTimeSeconds>3000<\/TotalTimeSeconds>/);
+  assert.match(tcx, /<Calories>320<\/Calories>/);
+  assert.match(tcx, /Costas &amp; Bíceps/);
+  const csv = L.geraCsvPesagens([{ dia: '2026-12-28', kg: 80.2, obs: 'Em "jejum"' }], 175);
+  assert.equal(csv.split('\n')[0], 'data,peso_kg,imc,nota');
+  assert.equal(csv.split('\n')[1], '2026-12-28,80.2,26.2,"Em ""jejum"""');
+});
+
 test('grade do mês tem 7 colunas e todos os dias', () => {
   for (let m = 0; m < 12; m++) {
     const g = L.gradeDoMes(2027, m);

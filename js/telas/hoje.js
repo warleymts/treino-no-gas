@@ -3,8 +3,8 @@ import { html, useState, useEffect } from '../vendor/preact-htm.js';
 import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha, vai } from '../nav.js';
-import { destravaSom, toque, iphone, instalado, convite, instala } from '../aparelho.js';
-import { Folha, Ico, Mini, Foto, Registro, Boca, Chama, Manometro, BotaoGoogle, FolhaSaudeTreino, confirma } from '../pecas.js';
+import { destravaSom, toque, somUi, iphone, android, instalado, convite, instala } from '../aparelho.js';
+import { Folha, Ico, Mini, Foto, Registro, Boca, Chama, Manometro, BotaoGoogle, FolhaSaudeTreino, linkDoApp, copiaTexto, confirma } from '../pecas.js';
 import { Escolher } from './escolher.js';
 import { MODELOS } from '../dados/modelos.js';
 const { E } = A;
@@ -64,11 +64,11 @@ function Trancado() {
   const dia = abrindo ?? hojeI, d = E.plano.dias[dia], tem = d.itens.length > 0;
   const checkin = i => {
     if (abrindo !== null) return;
-    destravaSom(); toque(); abre(i);
+    destravaSom(); toque(); somUi('checkin'); abre(i);
     const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
     setTimeout(() => A.fazCheckin(i), quieto ? 0 : Math.min(1100, 640 + E.plano.dias[i].itens.length * 35));
   };
-  const outro = async () => { const i = await abreFolha(OutroDia, { hoje: hojeI }); if (i === 'livre') { destravaSom(); A.fazCheckin(null); } else if (i != null) checkin(i); };
+  const outro = async () => { const i = await abreFolha(OutroDia, { hoje: hojeI }); if (i === 'livre') { destravaSom(); toque(); somUi('checkin'); A.fazCheckin(null); } else if (i != null) checkin(i); };
   if (!tem) return html`<${Descanso} hojeI=${hojeI} outro=${outro}/>`;
   const n = d.itens.length;
   return html`<section class="gas-grade">
@@ -110,13 +110,13 @@ function Andamento({ s }) {
   const prox = proximo(s), feitas = L.seriesFeitas(s), prontos = s.itens.filter(L.completo).length;
   const [, bate] = useState(0);
   useEffect(() => { const t = setInterval(() => bate(x => x + 1), 30000); return () => clearInterval(t); }, []);
-  const poe = async () => { const ids = await abreFolha(Escolher, { titulo: 'Pôr no treino de hoje', jaTem: s.itens.map(i => i.ex) }); if (ids) A.poeNoTreino(s, ids); };
-  const fecha = async () => { if (prox < 0 || !feitas || await confirma({ titulo: 'Concluir agora?', texto: `Ainda ${s.itens.length - prontos > 1 ? `faltam ${s.itens.length - prontos} exercícios` : 'falta 1 exercício'}. O que você já fez fica guardado.`, sim: 'Concluir treino' })) A.conclui(s); };
+  const poe = async () => { const ids = await abreFolha(Escolher, { titulo: 'Pôr no treino de hoje', jaTem: s.itens.map(i => i.ex) }); if (ids) { somUi('salva'); A.poeNoTreino(s, ids); } };
+  const fecha = async () => { if (prox < 0 || !feitas || await confirma({ titulo: 'Concluir agora?', texto: `Ainda ${s.itens.length - prontos > 1 ? `faltam ${s.itens.length - prontos} exercícios` : 'falta 1 exercício'}. O que você já fez fica guardado.`, sim: 'Concluir treino' })) { somUi('conclui'); A.conclui(s); } };
   return html`<section class=${`gas-grade andamento ${Date.now() - s.inicio < 2500 ? 'recem' : ''}`}>
     <${Cano} cheio classe="cabeca"/>
     <div class="placa titulo"><div><${Saudacao}/><p class="quando">Check-in às ${L.hora(s.inicio)}${Date.now() - s.inicio > 6e4 ? `, há ${L.duracao((Date.now() - s.inicio) / 6e4)}` : ''}</p><h1>${s.nome}</h1><p>${s.itens.length ? `${prontos} de ${s.itens.length} ${s.itens.length > 1 ? 'feitos' : 'feito'}` : 'Escolha os exercícios de hoje'}</p></div><${Ponteiro}/></div>
     <${Cano} cheio classe="com-registro"><${Registro} aberto/></${Cano}>
-    <div class="placa acao">${s.itens.length ? html`<button type="button" class="bt gas grande" onClick=${() => { destravaSom(); prox < 0 ? A.conclui(s) : vai('treino-' + (prox + 1)); }}>${prox < 0 ? 'Concluir treino' : feitas ? 'Continuar' : 'Começar'}</button>` : html`<button type="button" class="bt gas grande" onClick=${poe}>Escolher exercícios</button>`}</div>
+    <div class="placa acao">${s.itens.length ? html`<button type="button" class="bt gas grande" onClick=${() => { destravaSom(); if (prox < 0) { somUi('conclui'); A.conclui(s); } else vai('treino-' + (prox + 1)); }}>${prox < 0 ? 'Concluir treino' : feitas ? 'Continuar' : 'Começar'}</button>` : html`<button type="button" class="bt gas grande" onClick=${poe}>Escolher exercícios</button>`}</div>
     ${s.itens.map((it, i) => { const e = A.ex(it.ex), ok = L.completo(it), u = L.ultimaVez(E.sessoes, it.ex, s.id); return html`
       <${Cano} key=${'c' + it.k} cheio=${prox < 0 || i <= prox}><${Boca} acesa=${ok} parte=${it.series.length / it.alvo.series} agora=${i === prox}/></${Cano}>
       <a key=${it.k} class=${`placa exercicio ${ok ? 'feito' : ''}`} href=${'#treino-' + (i + 1)} aria-label=${`${e.nome}, ${it.series.length} de ${it.alvo.series} séries feitas`} onClick=${destravaSom}>
@@ -128,13 +128,41 @@ function Andamento({ s }) {
     <div class="placa pe-treino">
       ${s.itens.length > 0 && html`<button type="button" class="bt linha" onClick=${poe}><${Ico} n="mais"/>Pôr exercício só hoje</button>`}
       ${prox >= 0 && feitas > 0 && html`<button type="button" class="bt linha" onClick=${fecha}><${Ico} n="ok"/>Concluir treino</button>`}
-      ${!feitas && html`<button type="button" class="bt texto" onClick=${() => A.apagaSessao(s, 'Check-in desfeito')}>Desfazer check-in</button>`}
+      ${!feitas && html`<button type="button" class="bt texto" onClick=${() => { somUi('apaga'); A.apagaSessao(s, 'Check-in desfeito'); }}>Desfazer check-in</button>`}
     </div>
   </section>`;
 }
 
 /* ---------- cartão compartilhável "Tá pago!" ---------- */
-async function compartilhaPago({ s, rec, vol, seq, m, sem }) {
+function desenhaLogoNoGas(ctx, x, y, tam, r = tam * .2) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.moveTo(r, 0);
+  ctx.arcTo(tam, 0, tam, tam, r);
+  ctx.arcTo(tam, tam, 0, tam, r);
+  ctx.arcTo(0, tam, 0, 0, r);
+  ctx.arcTo(0, 0, tam, 0, r);
+  ctx.closePath();
+  ctx.save();
+  ctx.clip();
+  const s = tam / 512;
+  ctx.scale(s, s);
+  ctx.fillStyle = '#ffc61a';
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillStyle = '#1740b0';
+  ctx.fill(new Path2D('M0 0h118a118 118 0 0 1-118 118zM512 0v118A118 118 0 0 1 394 0zM512 512H394a118 118 0 0 1 118-118zM0 512V394a118 118 0 0 1 118 118z'));
+  ctx.fill(new Path2D('M256 66c22 92 146 146 146 276a146 146 0 0 1-292 0c0-60 27-102 60-138 6 36 21 57 42 69-3-72 9-141 44-207z'));
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(new Path2D('M256 290c14 42 60 62 60 110a60 60 0 0 1-120 0c0-48 46-68 60-110z'));
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = Math.max(2, tam * .025);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function desenhaCartaoPago({ s, rec, vol, seq, m, sem, appUrl = linkDoApp() }) {
   const W = 1080, H = 1350;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d');
@@ -146,14 +174,17 @@ async function compartilhaPago({ s, rec, vol, seq, m, sem }) {
   // Cano de gás amarelo à esquerda
   ctx.fillStyle = '#ffc61a'; ctx.fillRect(72, 0, 26, H);
   ctx.strokeStyle = '#d5e0ff'; ctx.lineWidth = 4; ctx.strokeRect(72, -4, 26, H + 8);
+  // Logo oficial No Gás no topo direito
+  desenhaLogoNoGas(ctx, 862, 118, 140, 28);
   // Cabeçalho
-  ctx.fillStyle = '#a5b4e0'; ctx.font = '600 36px Gabarito, system-ui, sans-serif';
-  ctx.fillText(L.dataLonga(s.dia).toUpperCase(), 146, 170);
-  ctx.fillStyle = '#ffffff'; ctx.font = '800 112px Gabarito, system-ui, sans-serif';
-  ctx.fillText('Tá pago!', 146, 290);
-  ctx.fillStyle = '#ffc61a'; ctx.font = '700 46px Gabarito, system-ui, sans-serif';
-  const sub = `${s.nome}${!s.manual && s.fim ? ` · ${L.duracao((s.fim - s.inicio) / 6e4)}` : ''}`;
-  ctx.fillText(sub.slice(0, 34), 146, 366);
+  ctx.fillStyle = '#a5b4e0'; ctx.font = '600 34px Gabarito, system-ui, sans-serif';
+  ctx.fillText(L.dataLonga(s.dia).toUpperCase(), 146, 168);
+  ctx.fillStyle = '#ffffff'; ctx.font = '800 110px Gabarito, system-ui, sans-serif';
+  ctx.fillText('Tá pago!', 146, 286);
+  ctx.fillStyle = '#ffc61a'; ctx.font = '700 44px Gabarito, system-ui, sans-serif';
+  const durTxt = !s.manual && s.fim && s.fim > s.inicio ? L.duracao((s.fim - s.inicio) / 6e4) : '';
+  const sub = `${s.nome}${durTxt ? ` · ${durTxt}` : ''}`;
+  ctx.fillText(sub.slice(0, 32), 146, 362);
   // Blocos de métricas (estilo placa)
   const feitos = s.itens.filter(i => i.series.length);
   const cards = [
@@ -162,43 +193,70 @@ async function compartilhaPago({ s, rec, vol, seq, m, sem }) {
     ['VOLUME', vol > 0 ? `${L.mostra(Math.round(vol), 0)} kg` : 'Livre'],
   ];
   cards.forEach(([label, val], idx) => {
-    const cx = 146 + idx * 292, cy = 446;
-    ctx.fillStyle = '#1b2c70'; ctx.fillRect(cx, cy, 272, 210);
-    ctx.strokeStyle = '#45579c'; ctx.lineWidth = 3; ctx.strokeRect(cx, cy, 272, 210);
+    const cx = 146 + idx * 292, cy = 434;
+    ctx.fillStyle = '#1b2c70'; ctx.fillRect(cx, cy, 272, 206);
+    ctx.strokeStyle = '#45579c'; ctx.lineWidth = 3; ctx.strokeRect(cx, cy, 272, 206);
     ctx.fillStyle = '#a5b4e0'; ctx.font = '700 24px Gabarito, system-ui, sans-serif';
     ctx.fillText(label, cx + 26, cy + 56);
     ctx.fillStyle = '#ffffff'; ctx.font = '800 54px Gabarito, system-ui, sans-serif';
-    ctx.fillText(val, cx + 26, cy + 148);
+    ctx.fillText(val, cx + 26, cy + 146);
   });
   // Lista dos exercícios principais
-  let y = 730;
+  let y = 710;
   ctx.fillStyle = '#a5b4e0'; ctx.font = '700 28px Gabarito, system-ui, sans-serif';
-  ctx.fillText('DESTAQUES DO TREINO', 146, y); y += 54;
-  for (const it of feitos.slice(0, 6)) {
+  ctx.fillText('DESTAQUES DO TREINO', 146, y); y += 52;
+  for (const it of feitos.slice(0, 5)) {
     const e = A.ex(it.ex);
     ctx.fillStyle = '#ffffff'; ctx.font = '700 34px Gabarito, system-ui, sans-serif';
     ctx.fillText(e.nome.slice(0, 36), 146, y);
     ctx.fillStyle = '#9db9ff'; ctx.font = '600 28px Gabarito, system-ui, sans-serif';
     ctx.fillText(L.resumoSeries(it.series, e).slice(0, 48), 146, y + 36);
-    y += 88;
+    y += 84;
   }
-  // Rodapé com meta e marca
-  ctx.fillStyle = '#ffc61a'; ctx.font = '700 34px Gabarito, system-ui, sans-serif';
-  const linhaMeta = m > 0 ? `${sem}/${m} na semana${seq > 1 ? ` · ${seq} semanas seguidas` : ''}` : 'No Gás';
-  ctx.fillText(rec.length ? `${linhaMeta} · ${rec.length} ${rec.length > 1 ? 'recordes' : 'recorde'}!` : linhaMeta, 146, 1245);
-  ctx.fillStyle = '#e9efff'; ctx.font = '800 40px Gabarito, system-ui, sans-serif';
+  // Rodapé com logo, meta e endereço do app
+  ctx.strokeStyle = 'rgba(157,185,255,0.22)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(146, 1172); ctx.lineTo(1002, 1172); ctx.stroke();
+  desenhaLogoNoGas(ctx, 146, 1206, 86, 18);
+  ctx.fillStyle = '#ffc61a'; ctx.font = '700 30px Gabarito, system-ui, sans-serif';
+  const linhaMeta = m > 0 ? `${sem}/${m} na semana${seq > 1 ? ` · ${seq} semanas seguidas` : ''}` : 'Treino registrado';
+  ctx.fillText((rec.length ? `${linhaMeta} · ${rec.length} ${rec.length > 1 ? 'recordes' : 'recorde'}!` : linhaMeta).slice(0, 46), 254, 1242);
+  ctx.fillStyle = '#ffffff'; ctx.font = '800 36px Gabarito, system-ui, sans-serif';
   const assinatura = E.conta?.nome ? `No Gás · ${E.conta.nome.split(/\s+/)[0]}` : 'No Gás';
-  ctx.fillText(assinatura, 146, 1298);
+  ctx.fillText(assinatura, 254, 1286);
+  const host = appUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  if (host) {
+    ctx.fillStyle = '#9db9ff'; ctx.font = '600 22px Gabarito, system-ui, sans-serif';
+    ctx.fillText(host.slice(0, 48), 254, 1318);
+  }
+  return c;
+}
 
+async function compartilhaPago({ s, rec, vol, seq, m, sem }) {
+  somUi('salva');
+  const appUrl = linkDoApp();
+  const duracaoTxt = !s.manual && s.fim && s.fim > s.inicio ? L.duracao((s.fim - s.inicio) / 6e4) : '';
+  const msg = L.mensagemPago({
+    nome: s.nome, duracaoTxt, series: L.seriesFeitas(s), vol, sem, meta: m, seq, rec: rec.length,
+  }, appUrl);
+  const c = desenhaCartaoPago({ s, rec, vol, seq, m, sem, appUrl });
   const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
   if (!blob) return;
   const arq = new File([blob], `no-gas-${s.dia}.png`, { type: 'image/png' });
-  if (navigator.canShare?.({ files: [arq] })) {
-    try { await navigator.share({ files: [arq], title: 'Tá pago! — No Gás' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  const completo = { files: [arq], title: msg.titulo, text: msg.texto };
+  if (navigator.canShare?.(completo)) {
+    try { await navigator.share(completo); return; } catch (e) { if (e.name === 'AbortError') return; }
+  } else if (navigator.canShare?.({ files: [arq] })) {
+    await copiaTexto(msg.texto);
+    try {
+      await navigator.share({ files: [arq], title: msg.titulo });
+      A.avisa('Texto com o link do app copiado para colar junto!');
+      return;
+    } catch (e) { if (e.name === 'AbortError') return; }
   }
   const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = arq.name; a.click();
   setTimeout(() => URL.revokeObjectURL(u), 3e4);
-  A.avisa('Cartão "Tá pago!" salvo nos downloads');
+  const copiou = await copiaTexto(msg.texto);
+  A.avisa(copiou ? 'Cartão salvo e texto com o link copiado!' : 'Cartão "Tá pago!" salvo nos downloads');
 }
 
 /* ---------- depois ---------- */
@@ -218,7 +276,7 @@ function Pago({ s }) {
       })}
       ${vol > 0 && html`<p class="nota">${L.seriesFeitas(s)} séries, ${L.mostra(Math.round(vol), 0)} kg levantados no total.</p>`}
       <button type="button" class="bt gas" onClick=${() => compartilhaPago({ s, rec, vol, seq, m, sem })}><${Ico} n="compartilhar"/>Compartilhar “Tá pago!”</button>
-      <button type="button" class="bt linha" onClick=${() => abreFolha(FolhaSaudeTreino, { s })}><${Ico} n="coracao"/>Salvar no Fitness (iPhone)</button>
+      <button type="button" class="bt linha" onClick=${() => abreFolha(FolhaSaudeTreino, { s })}><${Ico} n="coracao"/>${iphone ? 'Salvar no Fitness (iPhone)' : android ? 'Salvar no Saúde (Android)' : 'Salvar no Saúde / Fitness'}</button>
       ${L.pedeCopia(E.sessoes, E.ajustes.copia) && html`<a class="bt linha" href="#ajustes"><${Ico} n="sobe"/>Guardar cópia dos treinos</a>`}
     </div>
     ${feitos.map(it => { const e = A.ex(it.ex); return html`<${Cano} key=${'c' + it.k} cheio><${Boca} acesa=${L.completo(it)} parte=${it.series.length / it.alvo.series}/></${Cano}>

@@ -1,7 +1,7 @@
 import { html, render, useState, useLayoutEffect } from './vendor/preact-htm.js';
 import { E, assina, carrega, iniciaConta, viraDia, sessaoDeHoje, fechaAviso, avisa } from './estado.js';
 import { rota, folhas, ligaNav, abreFolha, trocaRota } from './nav.js';
-import { aplicaTema, telaAcesa, destravaSom, DESENHOS } from './aparelho.js';
+import { aplicaTema, telaAcesa, destravaSom, somUi, android, DESENHOS } from './aparelho.js';
 import { Ico, Chama, FolhaConta, FolhaCompartilhar } from './pecas.js';
 import { saudacao, lePesoDaUrl } from './logica.js';
 import { Hoje } from './telas/hoje.js';
@@ -78,7 +78,15 @@ async function semInternet() {
 
 navigator.serviceWorker?.addEventListener('message', ev => { if (ev.data === 'versao-nova') avisa('Tem versão nova do app', { nome: 'Atualizar', faz: () => location.reload() }); });
 document.addEventListener('touchstart', () => {}, { passive: true });
-document.addEventListener('pointerdown', () => { if (E.descanso) destravaSom(); }, { passive: true });
+document.addEventListener('pointerdown', () => { if (E.ajustes.som) destravaSom(); }, { passive: true });
+document.addEventListener('click', ev => {
+  if (!E.pronto || !E.ajustes.som) return;
+  const el = ev.target?.closest?.('button, a[href], summary, label.bt, label.tirar, label.galeria');
+  if (!el || el.matches(':disabled,[aria-disabled="true"]')) return;
+  if (el.closest('label.chave')) return;
+  if (el.closest('nav.abas') || el.classList.contains('so-ico')) somUi('aba', { generico: true });
+  else somUi('clique', { generico: true });
+}, { passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && E.pronto) viraDia(); });
 setInterval(() => { if (document.visibilityState === 'visible' && E.pronto) viraDia(); }, 60000);
 
@@ -104,7 +112,7 @@ try {
   ]);
   if (E.conta?.nome) dizDespertar(`${saudacao(E.conta.nome)}!`);
   else dizDespertar('Tudo pronto para treinar');
-  if (kgUrl != null) abreFolha(RegistraPeso, { kgInicial: kgUrl, obsInicial: 'Apple Saúde' });
+  if (kgUrl != null) abreFolha(RegistraPeso, { kgInicial: kgUrl, obsInicial: android ? 'Saúde (Android)' : 'Apple Saúde' });
 } catch (e) {
   console.error('Erro na abertura:', e);
 } finally {

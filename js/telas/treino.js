@@ -3,7 +3,7 @@ import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
 import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha, vai, voltar, trocaRota } from '../nav.js';
-import { destravaSom, toque, toca } from '../aparelho.js';
+import { destravaSom, toque, toca, somUi } from '../aparelho.js';
 import { Folha, Ico, Mini, Boneco, EspacoFoto, Passo, FolhaAnilhas } from '../pecas.js';
 import { Escolher } from './escolher.js';
 import { proximo } from './hoje.js';
@@ -21,10 +21,10 @@ export function Descanso() {
   const falta = (r.ate - Date.now()) / 1000, acabou = falta <= 0;
   return html`<div class=${'descanso ' + (acabou ? 'acabou' : '')} style=${`--resta:${acabou ? 1 : Math.max(0, falta / r.total)}`}>
     ${acabou ? html`<p role="alert"><b>Bora!</b> <span>Passou ${L.relogio(-falta)}</span></p><button type="button" onClick=${A.paraDescanso}>Fechar</button>` : html`
-    <button type="button" aria-label="Tirar 15 segundos" onClick=${() => A.mexeDescanso(-15)}>−15</button>
+    <button type="button" aria-label="Tirar 15 segundos" onClick=${() => { somUi('passoMenos'); A.mexeDescanso(-15); }}>−15</button>
     <p role="timer" aria-label=${`Descanso, faltam ${Math.ceil(falta)} segundos`}><b>${L.relogio(Math.ceil(falta))}</b></p>
-    <button type="button" aria-label="Pôr 15 segundos" onClick=${() => A.mexeDescanso(15)}>+15</button>
-    <button type="button" onClick=${A.paraDescanso}>Pular</button>`}
+    <button type="button" aria-label="Pôr 15 segundos" onClick=${() => { somUi('passoMais'); A.mexeDescanso(15); }}>+15</button>
+    <button type="button" onClick=${() => { somUi('fecha'); A.paraDescanso(); }}>Pular</button>`}
   </div>`;
 }
 
@@ -51,15 +51,17 @@ function Execucao({ s, it, i }) {
   const anota = extra => {
     destravaSom(); toque(); document.activeElement?.blur();
     const val = { ...v, ...extra };
-    if (edita != null) { A.mudaSerie(s, it, edita, val); editar(null); return; }
-    const ultimaSerie = n + 1 >= it.alvo.series && s.itens.every(x => x === it || L.completo(x));
+    if (edita != null) { somUi('salva'); A.mudaSerie(s, it, edita, val); editar(null); return; }
+    const fechaEx = n + 1 >= it.alvo.series;
+    somUi(fechaEx ? 'exercicio' : 'serie');
+    const ultimaSerie = fechaEx && s.itens.every(x => x === it || L.completo(x));
     A.fazSerie(s, it, val, ultimaSerie); querMais(false);
   };
   const menu = async () => {
     const o = await abreFolha(Menu, { e, s, it }); if (!o) return;
-    if (o === 'trocar') { const id = await abreFolha(Escolher, { titulo: 'Trocar por', troca: it.ex }); if (id) { const k = A.trocaNoTreino(s, it, id); if (k !== i) vai('treino-' + (k + 1)); } }
+    if (o === 'trocar') { const id = await abreFolha(Escolher, { titulo: 'Trocar por', troca: it.ex }); if (id) { somUi('salva'); const k = A.trocaNoTreino(s, it, id); if (k !== i) vai('treino-' + (k + 1)); } }
     if (o === 'anilhas') abreFolha(FolhaAnilhas, { kgInicial: v.kg || 40 });
-    if (o === 'tirar') { A.tiraDoTreino(s, it); trocaRota('hoje'); }
+    if (o === 'tirar') { somUi('apaga'); A.tiraDoTreino(s, it); trocaRota('hoje'); }
     if (o === 'maquina') vai('maquina-' + it.ex);
   };
   const anotando = !pronto || mais || edita != null;
@@ -99,11 +101,11 @@ function Execucao({ s, it, i }) {
       : html`<${Passo} rotulo=${e.tipo === 'r' ? 'carga extra em quilos' : 'carga em quilos'} un="kg" vazio=${e.tipo === 'r' ? 'extra' : '–'} passo=${(kg, d) => L.passoKg(e.equip, d < 0 && kg ? kg - .01 : kg)} valor=${v.kg} aoMudar=${kg => poe({ ...v, kg })}/><${Passo} rotulo="repetições" un="rep." min=${1} max=${300} valor=${v.reps} aoMudar=${reps => poe({ ...v, reps })}/>`}
         </div>
         <div class="linha-bt">
-          ${edita != null && html`<button type="button" class="bt perigo" onClick=${() => { const k = edita; editar(null); A.tiraSerie(s, it, k); }}><${Ico} n="lixo"/>Apagar</button>`}
-          ${e.tipo === 't' && edita == null ? html`<button type="button" class="bt gas grande" onClick=${() => { destravaSom(); A.paraDescanso(); segurar(v.seg); }}><${Ico} n="toca" cheio/>Segurar ${v.seg} s</button><button type="button" class="bt linha estreito" onClick=${() => anota()}>Já fiz</button>`
+          ${edita != null && html`<button type="button" class="bt perigo" onClick=${() => { somUi('apaga'); const k = edita; editar(null); A.tiraSerie(s, it, k); }}><${Ico} n="lixo"/>Apagar</button>`}
+          ${e.tipo === 't' && edita == null ? html`<button type="button" class="bt gas grande" onClick=${() => { destravaSom(); somUi('pip'); A.paraDescanso(); segurar(v.seg); }}><${Ico} n="toca" cheio/>Segurar ${v.seg} s</button><button type="button" class="bt linha estreito" onClick=${() => anota()}>Já fiz</button>`
       : html`<button type="button" class="bt gas grande" onClick=${() => anota()}><${Ico} n="ok"/>${edita != null ? `Salvar ${edita + 1}ª série` : it.alvo.series === 1 && !n ? 'Feito' : `${n + 1}ª série feita`}</button>`}
         </div>` : html`<div class="linha-bt">
-          ${fim ? html`<button type="button" class="bt gas grande" onClick=${() => { A.conclui(s); trocaRota('hoje'); }}><${Ico} n="ok"/>Concluir treino</button>`
+          ${fim ? html`<button type="button" class="bt gas grande" onClick=${() => { somUi('conclui'); A.conclui(s); trocaRota('hoje'); }}><${Ico} n="ok"/>Concluir treino</button>`
       : html`<button type="button" class="bt gas grande proximo" onClick=${() => trocaRota('treino-' + (prox + 1))}><${Mini} id=${s.itens[prox].ex}/><span><small>Próximo</small>${A.ex(s.itens[prox].ex).nome}</span><${Ico} n="segue"/></button>`}
           <button type="button" class="bt linha estreito" onClick=${() => querMais(true)} aria-label="Fazer mais uma série"><${Ico} n="mais"/>série</button></div>`}`}
     </footer>
@@ -112,12 +114,18 @@ function Execucao({ s, it, i }) {
 
 /** Contagem para exercício parado (prancha) */
 function Segura({ seg, acaba }) {
-  const [ini] = useState(() => Date.now()), [agora, bate] = useState(Date.now()), fim = useRef(false);
+  const [ini] = useState(() => Date.now()), [agora, bate] = useState(Date.now()), fim = useRef(false), passoRef = useRef(3);
   const passou = (agora - ini) / 1000 - 3, falta = seg - Math.max(0, passou);
   useEffect(() => { const t = setInterval(() => bate(Date.now()), 100); return () => clearInterval(t); }, []);
+  const pre = passou < 0, cont = pre ? Math.ceil(-passou) : 0;
+  useEffect(() => {
+    if (cont !== passoRef.current) {
+      passoRef.current = cont;
+      if (cont > 0) somUi('pip'); else somUi('vai');
+    }
+  }, [cont]);
   useEffect(() => { if (falta <= 0 && !fim.current) { fim.current = true; toca(); acaba(seg); } }, [falta <= 0]);
-  const pre = passou < 0;
-  return html`<div class=${'segura ' + (pre ? 'pre' : '')} style=${`--resta:${pre ? 1 : falta / seg}`}><p role="timer"><small>${pre ? 'Prepare' : 'Segura!'}</small><b>${pre ? Math.ceil(-passou) : L.relogio(Math.ceil(falta))}</b></p>
+  return html`<div class=${'segura ' + (pre ? 'pre' : '')} style=${`--resta:${pre ? 1 : falta / seg}`}><p role="timer"><small>${pre ? 'Prepare' : 'Segura!'}</small><b>${pre ? cont : L.relogio(Math.ceil(falta))}</b></p>
     <button type="button" class="bt linha" onClick=${() => acaba(passou >= 3 ? Math.round(passou) : 0)}>${passou >= 3 ? 'Parar aqui' : 'Cancelar'}</button></div>`;
 }
 export function Regulagem({ id }) {

@@ -45,7 +45,84 @@ export function mensagemCompartilhar(url = '') {
   };
 }
 
-/* ---------- Apple Saúde / Fitness via Atalhos (iPhone) ---------- */
+/** Mensagem do cartão "Tá pago!" com resumo do treino e link do app */
+export function mensagemPago({ nome = 'Treino', duracaoTxt = '', series = 0, vol = 0, sem = 0, meta = 0, seq = 0, rec = 0 } = {}, url = '') {
+  const detalhes = [
+    duracaoTxt,
+    series > 0 ? `${series} ${series === 1 ? 'série' : 'séries'}` : '',
+    vol > 0 ? `${mostra(Math.round(vol), 0)} kg` : '',
+  ].filter(Boolean).join(' · ');
+  const linha1 = `Tá pago! ${nome}${detalhes ? ` (${detalhes})` : ''}.`;
+  const linha2 = meta > 0
+    ? (sem >= meta ? `Meta da semana batida (${sem}/${meta})${seq > 1 ? ` · ${seq} semanas seguidas` : ''}!` : `${sem}/${meta} treinos na semana!`)
+    : '';
+  const linhaRec = rec > 0 ? `${rec} ${rec === 1 ? 'novo recorde pessoal' : 'novos recordes pessoais'}!` : '';
+  const link = url.trim();
+  const corpo = [linha1, linha2, linhaRec].filter(Boolean).join('\n');
+  const chamada = link ? `Acompanhe seus treinos e peso no No Gás:\n${link}` : 'Registrado no No Gás.';
+  return {
+    titulo: 'Tá pago! — No Gás',
+    texto: `${corpo}\n\n${chamada}`,
+    url: link,
+  };
+}
+
+/* ---------- Saúde e Fitness: detecção de dispositivo + iPhone (Atalhos) + Android (Conexão Saúde / Fit / Samsung) ---------- */
+export const URL_CRIAR_ATALHO = 'shortcuts://create-shortcut';
+export const URL_HEALTH_CONNECT = 'intent:#Intent;action=androidx.health.ACTION_HEALTH_CONNECT_SETTINGS;end';
+
+/** Detecta a plataforma do aparelho ('ios' | 'android' | 'outro') */
+export function detectaPlataforma(ua = '', platform = '', maxTouchPoints = 0) {
+  if (/iPhone|iPad|iPod/i.test(ua) || (platform === 'MacIntel' && maxTouchPoints > 1)) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+  return 'outro';
+}
+
+/** Monta link intent:// para abrir app nativo no Android com fallback da Play Store */
+export function urlAppAndroid(pacote) {
+  const loja = encodeURIComponent(`https://play.google.com/store/apps/details?id=${pacote}`);
+  return `intent://#Intent;package=${pacote};S.browser_fallback_url=${loja};end`;
+}
+
+const escapaXml = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Gera arquivo TCX padrão (compatível com Strava / Garmin / apps ligados à Conexão Saúde no Android) */
+export function geraTcxTreino({ s, min = 45, kcal = 300, cardio = false, nota = '' } = {}) {
+  const iniMs = s?.inicio && Number.isFinite(s.inicio) ? s.inicio : Date.now() - Math.max(1, min) * 6e4;
+  const isoIni = new Date(iniMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const seg = Math.max(60, Math.round(Number(min) || 45) * 60);
+  const cal = Math.max(1, Math.round(Number(kcal) || 200));
+  const sport = cardio ? 'Running' : 'Other';
+  const desc = escapaXml(nota || `${s?.nome || 'Treino'} — No Gás`);
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+  <Activities>
+    <Activity Sport="${sport}">
+      <Id>${isoIni}</Id>
+      <Lap StartTime="${isoIni}">
+        <TotalTimeSeconds>${seg}</TotalTimeSeconds>
+        <DistanceMeters>0</DistanceMeters>
+        <Calories>${cal}</Calories>
+        <Intensity>Active</Intensity>
+        <TriggerMethod>Manual</TriggerMethod>
+      </Lap>
+      <Notes>${desc}</Notes>
+    </Activity>
+  </Activities>
+</TrainingCenterDatabase>`;
+}
+
+/** Gera CSV das pesagens para importar ou guardar fora do app */
+export function geraCsvPesagens(pesagens = [], alturaCm = null) {
+  const linhas = ['data,peso_kg,imc,nota'];
+  for (const p of pesagensOrdenadas(pesagens)) {
+    const vImc = alturaCm ? imc(p.kg, alturaCm) : null;
+    const obsLimpa = `"${String(p.obs ?? '').replace(/"/g, '""')}"`;
+    linhas.push(`${p.dia},${p.kg.toFixed(1)},${vImc != null ? vImc.toFixed(1) : ''},${obsLimpa}`);
+  }
+  return linhas.join('\n');
+}
+
 /** Duração em minutos da sessão (usa tempo real ou estimativa se marcada manualmente) */
 export function duracaoSessaoMin(s, meus = {}) {
   if (!s) return 45;

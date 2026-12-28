@@ -1,7 +1,7 @@
 import { html, useState, useEffect } from '../vendor/preact-htm.js';
 import * as A from '../estado.js';
 import { abreFolha, voltar, trocaRota } from '../nav.js';
-import { iphone, instalado, convite, instala, temVibra, temTela, aplicaTema, guardados, DESENHOS } from '../aparelho.js';
+import { iphone, android, instalado, convite, instala, temVibra, temTela, aplicaTema, guardados, somUi, DESENHOS } from '../aparelho.js';
 import { Ico, Passo, Opcoes, Chave, BotaoGoogle, FolhaCompartilhar, FolhaGuiaSaude, confirma, Folha } from '../pecas.js';
 import { InstalaIphone } from './hoje.js';
 const { E } = A;
@@ -60,10 +60,11 @@ export function Ajustes() {
       `}
     </div>`}
     <div class="placa"><h2>Compartilhar o No Gás</h2><p>Envie o app para amigos já com o link e uma explicação do que ele faz.</p><button type="button" class="bt gas" style="margin-top:10px" onClick=${() => abreFolha(FolhaCompartilhar)}><${Ico} n="compartilhar"/>Compartilhar com amigos</button></div>
-    <div class="placa"><h2>Apple Saúde e Fitness (iPhone)</h2><p>Envie seus treinos (para fechar os anéis) e seu peso ao app Saúde em 1 toque via Atalhos do iPhone.</p><button type="button" class="bt linha" style="margin-top:10px" onClick=${() => abreFolha(FolhaGuiaSaude)}><${Ico} n="coracao"/>Configurar sincronização</button></div>
+    <div class="placa"><h2>${iphone ? 'Apple Saúde e Fitness (iPhone)' : android ? 'Conexão Saúde e Fitness (Android)' : 'Saúde e Fitness (iPhone e Android)'}</h2><p>${iphone ? 'Envie seus treinos (para fechar os anéis) e seu peso ao app Saúde em 1 toque via Atalhos.' : android ? 'Exporte treinos (.tcx), histórico de peso (.csv) e abra Google Fit, Samsung Health ou Conexão Saúde.' : 'Sincronize treinos e peso com Apple Saúde (iPhone) ou Conexão Saúde / Google Fit / Samsung Health (Android).'}</p><button type="button" class="bt linha" style="margin-top:10px" onClick=${() => abreFolha(FolhaGuiaSaude)}><${Ico} n="coracao"/>Configurar sincronização</button></div>
     <div class="placa"><h2>Meta da semana</h2><${Passo} rotulo="treinos por semana" un=${A.meta() === 1 ? 'treino' : 'treinos'} min=${1} max=${7} valor=${A.meta() || null} aoMudar=${v => A.ajusta('meta', v)}/><p class="nota">${auto ? 'Segue o número de dias com ficha.' : html`<button type="button" class="bt texto" onClick=${() => A.ajusta('meta', null)}>Voltar a seguir a ficha</button>`}</p></div>
-    <div class="placa"><h2>Durante o treino</h2>
-      <${Chave} rotulo="Bipe no fim do descanso" nota=${iphone ? 'No modo silencioso o iPhone não toca' : ''} ligado=${E.ajustes.som} aoMudar=${v => A.ajusta('som', v)}/>
+    <div class="placa"><h2>Sons e durante o treino</h2>
+      <${Chave} rotulo="Sons de interação e descanso" nota=${iphone ? 'Toques, check-in, séries e descanso. Respeita o modo silencioso do iPhone.' : 'Toques, check-in, séries e fim do descanso. Respeita o modo silencioso do celular.'} ligado=${E.ajustes.som} aoMudar=${v => A.ajusta('som', v)}/>
+      ${E.ajustes.som && html`<button type="button" class="bt texto" onClick=${() => somUi('checkin')}>Testar som de interação</button>`}
       ${temVibra && html`<${Chave} rotulo="Vibrar no fim do descanso" ligado=${E.ajustes.vibra} aoMudar=${v => A.ajusta('vibra', v)}/>`}
       ${temTela && html`<${Chave} rotulo="Manter a tela acesa" nota="Do check-in até concluir o treino" ligado=${E.ajustes.tela} aoMudar=${v => A.ajusta('tela', v)}/>`}</div>
     <div class="placa"><h2>Aparência</h2><${Opcoes} rotulo="Aparência" opcoes=${[['auto', 'Igual ao celular'], ['claro', 'Clara'], ['escuro', 'Escura']]} valor=${E.ajustes.tema} aoMudar=${v => { A.ajusta('tema', v); aplicaTema(); }}/></div>

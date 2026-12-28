@@ -3,6 +3,7 @@ import { html, useState, useRef } from '../vendor/preact-htm.js';
 import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha, trocaRota } from '../nav.js';
+import { somUi } from '../aparelho.js';
 import { Folha, Ico, Mini, Foto, Boneco, EspacoFoto, Passo } from '../pecas.js';
 import { Escolher } from './escolher.js';
 import { Regulagem } from './treino.js';
@@ -11,11 +12,12 @@ const { E } = A;
 
 export function Ficha({ arg }) {
   const dia = arg >= 1 && arg <= 7 ? arg - 1 : L.diaDaSemana(E.hoje), d = E.plano.dias[dia], n = d.itens.length, vazia = !A.diasComFicha();
-  const poe = async () => { const ids = await abreFolha(Escolher, { titulo: `Exercícios de ${L.DIAS[dia].toLowerCase()}`, jaTem: d.itens.map(i => i.ex) }); if (ids) A.poeNaFicha(dia, ids); };
-  const modelo = async () => { const m = await abreFolha(Modelos); if (m) { const d = A.usaModelo(m); if (!E.plano.dias[dia].itens.length) trocaRota('ficha-' + d); } };
+  const poe = async () => { const ids = await abreFolha(Escolher, { titulo: `Exercícios de ${L.DIAS[dia].toLowerCase()}`, jaTem: d.itens.map(i => i.ex) }); if (ids) { somUi('salva'); A.poeNaFicha(dia, ids); } };
+  const modelo = async () => { const m = await abreFolha(Modelos); if (m) { somUi('salva'); const d = A.usaModelo(m); if (!E.plano.dias[dia].itens.length) trocaRota('ficha-' + d); } };
   const copia = async de => {
     const para = await abreFolha(EscolheDia, { titulo: de ? 'Copiar para qual dia?' : 'Copiar de qual dia?', fora: dia, soCheios: !de }); if (para == null) return;
     const [o, c] = de ? [dia, para] : [para, dia];
+    somUi('salva');
     A.trocaPlano(p => { p.dias[c] = { nome: p.dias[o].nome, itens: p.dias[o].itens.map(i => ({ ...i, k: A.uid() })) }; }, `${L.DIAS[c]} ficou igual a ${L.DIAS[o].toLowerCase()}`);
   };
   return html`<section class="tela-ficha">
@@ -31,7 +33,7 @@ export function Ficha({ arg }) {
       ${n > 0 && html`<button type="button" class="bt linha" onClick=${() => copia(true)}><${Ico} n="copia"/>Copiar para outro dia</button>`}
       ${!n && !vazia && html`<button type="button" class="bt linha" onClick=${() => copia(false)}><${Ico} n="copia"/>Copiar de outro dia</button>`}
       <button type="button" class="bt linha" onClick=${modelo}><${Ico} n="ficha"/>${vazia ? 'Começar por um modelo' : 'Trocar a semana por um modelo'}</button>
-      ${n > 0 && html`<button type="button" class="bt perigo" onClick=${() => A.trocaPlano(p => { p.dias[dia] = { nome: '', itens: [] }; }, `${L.DIAS[dia]} ficou livre`)}><${Ico} n="lixo"/>Limpar ${L.DIAS[dia].toLowerCase()}</button>`}
+      ${n > 0 && html`<button type="button" class="bt perigo" onClick=${() => { somUi('apaga'); A.trocaPlano(p => { p.dias[dia] = { nome: '', itens: [] }; }, `${L.DIAS[dia]} ficou livre`); }}><${Ico} n="lixo"/>Limpar ${L.DIAS[dia].toLowerCase()}</button>`}
     </div>
   </section>`;
 }
