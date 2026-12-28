@@ -134,7 +134,7 @@ export function FolhaConta() {
         ${u.foto ? html`<img class="avatar grande" src=${u.foto} alt="" referrerpolicy="no-referrer"/>` : html`<span class="avatar grande inicial" aria-hidden="true">${(u.nome || u.email || 'U')[0].toUpperCase()}</span>`}
         <div class="txt"><b>${u.nome || 'Conta Google'}</b><small>${u.email}</small></div>
       </div>
-      <p class="selo-estado ok"><${Ico} n="nuvem" t=${18}/><span>${rotuloEstado}</span></p>
+      <p class="selo-estado st-ok"><${Ico} n="nuvem" t=${18}/><span>${rotuloEstado}</span></p>
       <p class="nota">Sua ficha, treinos, regulagens e pesagens ficam salvos na sua conta e aparecem em qualquer celular em que você entrar.</p>
       ${E.nuvem.erro && html`<p class="erro" role="alert">${E.nuvem.erro}</p>`}
       <button type="button" class="bt perigo" onClick=${async () => { fechaFolha(); await sairDaConta(); }}><${Ico} n="sair"/>Sair da conta</button>

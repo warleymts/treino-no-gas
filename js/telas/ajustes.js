@@ -50,7 +50,7 @@ export function Ajustes() {
           ${u.foto ? html`<img class="avatar grande" src=${u.foto} alt="" referrerpolicy="no-referrer"/>` : html`<span class="avatar grande" aria-hidden="true">${(u.nome || u.email || 'U')[0].toUpperCase()}</span>`}
           <div class="txt"><b>${u.nome || 'Conta Google'}</b><small>${u.email}</small></div>
         </div>
-        <p class=${'selo-estado ' + (E.nuvem.estado === 'erro' ? 'perigo' : 'ok')} style="margin-top:10px"><${Ico} n="nuvem" t=${18}/><span>${estadoNuvem}</span></p>
+        <p class=${'selo-estado st-' + (E.nuvem.estado === 'erro' ? 'perigo' : 'ok')} style="margin-top:10px"><${Ico} n="nuvem" t=${18}/><span>${estadoNuvem}</span></p>
         <p class="nota" style="margin-top:6px">Ficha, treinos, regulagens, exercícios próprios e peso/IMC sincronizam automaticamente. As fotos das máquinas continuam salvas só neste aparelho.</p>
         ${E.nuvem.erro && html`<p class="erro" role="alert" style="margin-top:6px">${E.nuvem.erro}</p>`}
         <button type="button" class="bt perigo" style="margin-top:10px" onClick=${A.sairDaConta}><${Ico} n="sair"/>Sair da conta</button>

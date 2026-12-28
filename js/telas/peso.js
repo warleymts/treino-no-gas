@@ -37,7 +37,7 @@ export function Peso() {
       <div class="imc-heroi">
         <${ManometroImc} valor=${valorImc} rotulo=${cls?.rotulo ?? ''}/>
         <div class="imc-heroi-txt">
-          <span class=${'selo-estado ' + (cls?.estado ?? 'ok')}>${cls?.rotulo}</span>
+          <span class=${'selo-estado st-' + (cls?.estado ?? 'ok')}>${cls?.rotulo}</span>
           <h1>${L.mostra(ultima.kg, 1)} kg</h1>
           <p class="nota">${cls?.detalhe}</p>
         </div>
@@ -123,7 +123,7 @@ function ComecoPeso({ alturaInicial, pesoInicial, metaInicial }) {
       <div class="imc-heroi">
         <${ManometroImc} valor=${valorImc} rotulo=${cls?.rotulo ?? ''}/>
         <div class="imc-heroi-txt">
-          ${cls && html`<span class=${'selo-estado ' + cls.estado}>${cls.rotulo}</span>`}
+          ${cls && html`<span class=${'selo-estado st-' + cls.estado}>${cls.rotulo}</span>`}
           <h1>Acompanhe seu peso</h1>
           <p class="nota">${cls ? `${cls.detalhe}.` : 'Informe sua altura e peso para calcular o IMC.'}</p>
         </div>
@@ -158,7 +158,7 @@ export function RegistraPeso({ pesagem = null, kgInicial = 70 }) {
   return html`<${Folha} titulo=${pesagem ? 'Editar pesagem' : 'Registrar peso'}>
     <form class="form" onSubmit=${salva}>
       <div class="campo"><span>Peso</span><${Passo} rotulo="peso em quilos" un="kg" min=${20} max=${400} passo=${0.1} valor=${kg} aoMudar=${v => poeKg(v ?? 70)}/></div>
-      ${cls && html`<p class=${'selo-estado ' + cls.estado}>IMC ${L.mostra(valorImc, 1)} · ${cls.rotulo}</p>`}
+      ${cls && html`<p class=${'selo-estado st-' + cls.estado}>IMC ${L.mostra(valorImc, 1)} · ${cls.rotulo}</p>`}
       <label class="campo"><span>Data</span><input type="date" value=${dia} max=${E.hoje} onInput=${ev => poeDia(ev.target.value || E.hoje)}/></label>
       <label class="campo"><span>Nota (opcional)</span><input value=${obs} maxlength="120" enterkeyhint="done" autocomplete="off" placeholder="Ex.: em jejum, após treino" onInput=${ev => poeObs(ev.target.value)}/></label>
       <button type="submit" class="bt gas grande"><${Ico} n="ok"/>${pesagem ? 'Salvar alteração' : 'Salvar peso'}</button>

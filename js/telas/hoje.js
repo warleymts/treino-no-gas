@@ -54,7 +54,7 @@ function ResumoPeso({ cheio }) {
           ? html`<b>${L.mostra(ultima.kg, 1)} kg · IMC ${L.mostra(valorImc, 1)}</b><small>${cls.detalhe}</small>`
           : html`<b>Acompanhar peso e IMC</b><small>Veja se está na faixa saudável ou acima do peso</small>`}
       </span>
-      ${cls ? html`<span class=${'selo-estado ' + cls.estado}>${cls.rotulo}</span>` : html`<${Ico} n="segue" t=${20}/>`}
+      ${cls ? html`<span class=${'selo-estado st-' + cls.estado}>${cls.rotulo}</span>` : html`<${Ico} n="segue" t=${20}/>`}
     </a>`;
 }
 

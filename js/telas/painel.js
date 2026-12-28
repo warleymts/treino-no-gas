@@ -51,7 +51,7 @@ export function Painel() {
     ${ultimaPesagem && clsImc && html`<a class="placa faixa-peso" href="#peso">
       <${Ico} n="peso" t=${24}/>
       <span class="txt"><b>Peso: ${L.mostra(ultimaPesagem.kg, 1)} kg · IMC ${L.mostra(imcAtual, 1)}</b><small>${clsImc.detalhe}</small></span>
-      <span class=${'selo-estado ' + clsImc.estado}>${clsImc.rotulo}</span>
+      <span class=${'selo-estado st-' + clsImc.estado}>${clsImc.rotulo}</span>
     </a>`}
     <div class="placa ano"><h2>${ano}<small>${doAno} ${doAno === 1 ? 'treino' : 'treinos'} no ano</small></h2><div class="meses">${L.MESES.map((n, k) => html`<button key=${n} type="button" aria-pressed=${k === m} aria-label=${`Ver ${n.toLowerCase()}`} onClick=${() => { visto = `${ano}-${String(k + 1).padStart(2, '0')}`; poeMes(visto); scrollTo({ top: 0, behavior: 'smooth' }); }}><span>${n.slice(0, 3)}</span><i class="mini-mes">${L.gradeDoMes(ano, k).map((d, i) => html`<u key=${i} class=${!d ? 'fora' : ouro.has(d) ? 'sim ouro' : porDia.has(d) ? 'sim' : ''}></u>`)}</i></button>`)}</div></div>
     ${E.sessoes.length > 0 && html`<div class="placa"><h2>Treinos por semana</h2><${Colunas} dados=${L.porSemana(E.sessoes, E.hoje)} meta=${meta}/></div>`}
