@@ -6,13 +6,16 @@ import { EXERCICIOS } from './dados/exercicios.js';
 
 const PADRAO = { meta: null, som: true, vibra: true, tela: true, tema: 'auto', instalarVisto: false };
 const CORPO_PADRAO = { alturaCm: null, metaKg: null };
+const PERFIL_PADRAO = { nome: '', foto: '', fotoCustom: false, codigoAmigo: '' };
 
 export const E = {
   pronto: false, guarda: true, hoje: L.iso(new Date()),
   plano: L.fichaVazia(), ajustes: { ...PADRAO }, regs: {}, meus: {}, sessoes: [], fotos: new Map(),
   corpo: { ...CORPO_PADRAO }, pesagens: [],
+  perfil: { ...PERFIL_PADRAO }, amigos: [],
   conta: null,
   nuvem: { ativo: false, estado: 'desconectado', erro: '', bloqueadoPopup: false },
+  social: { perfis: {}, pagosPorUid: {}, reacoes: {}, convitePendente: null },
   descanso: null, segura: null, aviso: null, versaoNova: false,
 };
 
@@ -32,6 +35,53 @@ export function avisa(texto, acao) {
 export const fechaAviso = () => { clearTimeout(sumir); E.aviso = null; muda(); };
 const falhou = e => { console.error(e); avisa(e?.name === 'QuotaExceededError' ? 'O celular está sem espaço: isso não foi salvo.' : 'Não consegui salvar. Tente de novo.'); };
 
+/* ---------- perfil editável (nome e foto) ---------- */
+export const nomePerfil = () => (E.perfil.nome || E.conta?.nome || '').trim();
+export const fotoPerfil = () => (E.perfil.fotoCustom ? (E.perfil.foto || '') : (E.conta?.foto || ''));
+
+/** Comprime e recorta foto de perfil em quadrado 160x160 para sincronizar leve no Firestore */
+export async function processaFotoPerfil(arquivo) {
+  const u = URL.createObjectURL(arquivo);
+  try {
+    const img = new Image();
+    await new Promise((ok, erro) => { img.onload = ok; img.onerror = () => erro(new Error('imagem inválida')); img.src = u; });
+    const tam = 160;
+    const c = document.createElement('canvas'); c.width = tam; c.height = tam;
+    const ctx = c.getContext('2d');
+    const lado = Math.min(img.naturalWidth, img.naturalHeight);
+    const sx = Math.floor((img.naturalWidth - lado) / 2);
+    const sy = Math.floor((img.naturalHeight - lado) / 2);
+    ctx.drawImage(img, sx, sy, lado, lado, 0, 0, tam, tam);
+    let dataUrl = c.toDataURL('image/jpeg', 0.72);
+    if (dataUrl.length > 26000) dataUrl = c.toDataURL('image/jpeg', 0.52);
+    if (dataUrl.length > 30000) {
+      const c2 = document.createElement('canvas'); c2.width = 120; c2.height = 120;
+      c2.getContext('2d').drawImage(c, 0, 0, 120, 120);
+      dataUrl = c2.toDataURL('image/jpeg', 0.55);
+    }
+    return dataUrl;
+  } catch (e) {
+    console.error(e);
+    avisa('Não consegui usar essa imagem. Tente outra foto.');
+    return null;
+  } finally {
+    URL.revokeObjectURL(u);
+  }
+}
+
+export function salvaPerfil({ nome, foto, fotoCustom }) {
+  E.perfil = {
+    ...E.perfil,
+    nome: String(nome ?? '').trim().slice(0, 60),
+    foto: fotoCustom ? String(foto ?? '') : '',
+    fotoCustom: Boolean(fotoCustom),
+  };
+  guardaKV('perfil');
+  agendaSocialNuvem();
+  muda();
+  avisa('Perfil atualizado');
+}
+
 /* ---------- gravação local + nuvem ---------- */
 let timerConfig = 0;
 function agendaConfigNuvem() {
@@ -40,9 +90,16 @@ function agendaConfigNuvem() {
   timerConfig = setTimeout(() => N.salvaConfigNuvem(E), 350);
 }
 
+let timerSocial = 0;
+export function agendaSocialNuvem() {
+  if (!E.conta) return;
+  clearTimeout(timerSocial);
+  timerSocial = setTimeout(() => N.publicaSocialNuvem(E, meta(), E.hoje), 450);
+}
+
 const guardaKV = (k, sincroniza = true) => {
   db.grava('kv', E[k], k).catch(falhou);
-  if (sincroniza && ['plano', 'ajustes', 'regs', 'meus', 'corpo'].includes(k)) agendaConfigNuvem();
+  if (sincroniza && ['plano', 'ajustes', 'regs', 'meus', 'corpo', 'perfil', 'amigos'].includes(k)) agendaConfigNuvem();
 };
 export const guardaSessao = s => {
   s.updatedAt = Date.now();
@@ -51,12 +108,31 @@ export const guardaSessao = s => {
 };
 const guardaPesagens = () => db.grava('kv', E.pesagens, 'pesagens').catch(falhou);
 
+function reiniciaAssinaturaSocial() {
+  if (!E.conta) {
+    E.social.perfis = {};
+    E.social.pagosPorUid = {};
+    E.social.reacoes = {};
+    return;
+  }
+  // Remove amigos que saíram da lista do cache local
+  const validos = new Set([E.conta.uid, ...E.amigos]);
+  for (const id of Object.keys(E.social.perfis)) if (!validos.has(id)) delete E.social.perfis[id];
+  for (const id of Object.keys(E.social.pagosPorUid)) if (!validos.has(id)) delete E.social.pagosPorUid[id];
+  N.assinaSocialNuvem(E.amigos, {
+    aoPerfil: (id, dado) => { E.social.perfis[id] = dado; muda(); },
+    aoPagosUsuario: (id, lista) => { E.social.pagosPorUid[id] = lista; muda(); },
+    aoReacoes: (chave, lista) => { E.social.reacoes[chave] = lista; muda(); },
+  });
+}
+
 export async function carrega() {
   E.guarda = await db.abre();
   try {
-    const [plano, ajustes, regs, meus, descanso, corpo, pesagens, sessoes, fotos] = await Promise.all([
+    const [plano, ajustes, regs, meus, descanso, corpo, pesagens, perfil, amigos, sessoes, fotos] = await Promise.all([
       db.le('kv', 'plano'), db.le('kv', 'ajustes'), db.le('kv', 'regs'), db.le('kv', 'meus'),
       db.le('kv', 'descanso'), db.le('kv', 'corpo'), db.le('kv', 'pesagens'),
+      db.le('kv', 'perfil'), db.le('kv', 'amigos'),
       db.todos('sessoes'), db.chaves('fotos'),
     ]);
     if (plano) E.plano = plano;
@@ -64,6 +140,8 @@ export async function carrega() {
     E.regs = regs ?? {}; E.meus = meus ?? {};
     E.corpo = { ...CORPO_PADRAO, ...corpo };
     E.pesagens = Array.isArray(pesagens) ? pesagens : [];
+    E.perfil = { ...PERFIL_PADRAO, ...perfil };
+    E.amigos = Array.isArray(amigos) ? amigos : [];
     E.sessoes = sessoes ?? [];
     E.fotos = new Map((fotos ?? []).map(k => [k, null]));
     if (descanso && Date.now() - descanso.ate < 6e5) E.descanso = descanso;
@@ -85,17 +163,31 @@ export function iniciaConta(aoTema) {
         E.nuvem.erro = '';
         E.nuvem.bloqueadoPopup = false;
         E.nuvem.estado = conta ? 'sincronizando' : 'desconectado';
+        if (!conta) reiniciaAssinaturaSocial();
         muda();
       },
       aoEstado: estado => { E.nuvem.estado = estado; E.nuvem.erro = ''; muda(); },
       aoErro: erro => { E.nuvem.estado = 'erro'; E.nuvem.erro = erro; muda(); },
-      pegaLocal: () => ({ plano: E.plano, ajustes: E.ajustes, regs: E.regs, meus: E.meus, corpo: E.corpo, sessoes: E.sessoes, pesagens: E.pesagens }),
+      pegaLocal: () => ({
+        plano: E.plano, ajustes: E.ajustes, regs: E.regs, meus: E.meus,
+        corpo: E.corpo, perfil: E.perfil, amigos: E.amigos,
+        sessoes: E.sessoes, pesagens: E.pesagens,
+      }),
       aplicaConfig: cfg => {
+        let amigosMudou = false;
         if (cfg.plano) { E.plano = cfg.plano; guardaKV('plano', false); }
         if (cfg.ajustes) { E.ajustes = { ...PADRAO, ...cfg.ajustes }; guardaKV('ajustes', false); aoTema?.(); }
         if (cfg.regs) { E.regs = cfg.regs; guardaKV('regs', false); }
         if (cfg.meus) { E.meus = cfg.meus; guardaKV('meus', false); }
         if (cfg.corpo) { E.corpo = { ...CORPO_PADRAO, ...cfg.corpo }; guardaKV('corpo', false); }
+        if (cfg.perfil) { E.perfil = { ...PERFIL_PADRAO, ...E.perfil, ...cfg.perfil }; guardaKV('perfil', false); }
+        if (Array.isArray(cfg.amigos)) {
+          const antes = E.amigos.join(',');
+          E.amigos = cfg.amigos;
+          guardaKV('amigos', false);
+          amigosMudou = E.amigos.join(',') !== antes;
+        }
+        if (amigosMudou && E.conta) reiniciaAssinaturaSocial();
         muda();
       },
       mesclaSessoes: lista => {
@@ -133,6 +225,15 @@ export function iniciaConta(aoTema) {
         guardaPesagens();
         muda();
       },
+      aoPosLogin: async () => {
+        await N.publicaSocialNuvem(E, meta(), E.hoje);
+        reiniciaAssinaturaSocial();
+        const pend = E.social.convitePendente;
+        if (pend) {
+          E.social.convitePendente = null;
+          await adicionaAmigoPorCodigo(pend);
+        }
+      },
     }).then(ok => {
       if (!ok) { clearTimeout(t); E.nuvem.ativo = false; termina(); }
     }).catch(() => {
@@ -162,16 +263,131 @@ export async function sairDaConta() {
   E.conta = null;
   E.nuvem.estado = 'desconectado';
   E.nuvem.erro = '';
+  reiniciaAssinaturaSocial();
   avisa('Você saiu da conta. Seus dados continuam neste aparelho.');
 }
 
 export const urlParaAbrir = N.urlStandalone;
 export const emIframe = N.emIframe;
 
+/* ---------- amigos e placar ---------- */
+export function defineConvitePendente(cod) {
+  const limpo = L.normalizaCodigoAmigo(cod);
+  if (!limpo) return;
+  E.social.convitePendente = limpo;
+  if (E.conta) {
+    E.social.convitePendente = null;
+    adicionaAmigoPorCodigo(limpo);
+  }
+}
+
+export async function adicionaAmigoPorCodigo(codigoBruto) {
+  if (!E.conta) {
+    defineConvitePendente(codigoBruto);
+    return { erro: 'Entre com sua conta Google para adicionar amigos.' };
+  }
+  const r = await N.buscaAmigoPorCodigo(codigoBruto);
+  if (r.erro) return r;
+  if (E.amigos.includes(r.uid)) {
+    avisa(`${r.perfil?.nome || 'Esse amigo'} já está na sua lista`);
+    return { ok: true, jaTinha: true, perfil: r.perfil };
+  }
+  if (E.amigos.length >= 50) return { erro: 'Você já chegou ao limite de 50 amigos na lista.' };
+  E.amigos = [...E.amigos, r.uid];
+  if (r.perfil) E.social.perfis[r.uid] = r.perfil;
+  guardaKV('amigos');
+  reiniciaAssinaturaSocial();
+  muda();
+  avisa(`${r.perfil?.nome || 'Amigo'} entrou no seu Placar!`);
+  return { ok: true, perfil: r.perfil };
+}
+
+export function removeAmigo(friendUid) {
+  const nome = E.social.perfis[friendUid]?.nome || 'Amigo';
+  E.amigos = E.amigos.filter(id => id !== friendUid);
+  guardaKV('amigos');
+  reiniciaAssinaturaSocial();
+  avisa(`${nome} saiu da sua lista`, {
+    nome: 'Desfazer',
+    faz() {
+      if (!E.amigos.includes(friendUid)) {
+        E.amigos = [...E.amigos, friendUid];
+        guardaKV('amigos');
+        reiniciaAssinaturaSocial();
+        muda();
+      }
+    },
+  });
+}
+
+export function perfisDoPlacar() {
+  if (!E.conta) return [];
+  const meuResumo = L.resumoSocial(E.sessoes, meta(), E.hoje);
+  const eu = {
+    ...(E.social.perfis[E.conta.uid] ?? {}),
+    uid: E.conta.uid,
+    nome: nomePerfil() || 'Você',
+    foto: fotoPerfil(),
+    codigo: E.perfil.codigoAmigo || '',
+    ...meuResumo,
+    souEu: true,
+  };
+  const amigos = E.amigos.map(id => {
+    const p = E.social.perfis[id];
+    return p ? { ...p, uid: id, souEu: false } : { uid: id, nome: 'Amigo', foto: '', meta: 0, semanaId: '', semanaDias: 0, mesId: '', mesDias: 0, mesAntId: '', mesAntDias: 0, sequencia: 0, souEu: false };
+  });
+  return [eu, ...amigos];
+}
+
+export function muralPagos() {
+  if (!E.conta) return [];
+  const mapaPerfis = new Map(perfisDoPlacar().map(p => [p.uid, p]));
+  const todos = [];
+  for (const [ownerUid, lista] of Object.entries(E.social.pagosPorUid)) {
+    if (!mapaPerfis.has(ownerUid)) continue;
+    const autor = mapaPerfis.get(ownerUid);
+    for (const p of lista ?? []) {
+      const chave = `${ownerUid}/${p.id}`;
+      const reacoes = E.social.reacoes[chave] ?? [];
+      todos.push({
+        ...p,
+        ownerUid,
+        chave,
+        autorNome: autor?.nome || 'Amigo',
+        autorFoto: autor?.foto || '',
+        souEu: ownerUid === E.conta.uid,
+        reacoes,
+        euDeiGas: reacoes.some(r => r.uid === E.conta.uid),
+      });
+    }
+  }
+  return todos.sort((a, b) => (b.fimEm || 0) - (a.fimEm || 0)).slice(0, 20);
+}
+
+export async function alternaReacaoGas(ownerUid, sessaoId) {
+  if (!E.conta) return false;
+  const chave = `${ownerUid}/${sessaoId}`;
+  const atual = E.social.reacoes[chave] ?? [];
+  const jaDeu = atual.some(r => r.uid === E.conta.uid);
+  // Atualização otimista imediata
+  E.social.reacoes[chave] = jaDeu
+    ? atual.filter(r => r.uid !== E.conta.uid)
+    : [...atual, { uid: E.conta.uid, nome: nomePerfil() || 'Você', tipo: 'gas', em: Date.now() }];
+  muda();
+  const ok = await N.alternaReacaoNuvem({ ownerUid, sessaoId, jaDeu, meuNome: nomePerfil() });
+  if (!ok) {
+    E.social.reacoes[chave] = atual;
+    muda();
+  }
+  return !jaDeu;
+}
+
 /** Vira o dia com o app aberto e fecha treino esquecido em outro dia */
 export function viraDia() {
   E.hoje = L.iso(new Date());
-  for (const s of L.esquecidas(E.sessoes, E.hoje, Date.now())) { s.fim = L.ultimoToque(s); guardaSessao(s); }
+  let fechou = false;
+  for (const s of L.esquecidas(E.sessoes, E.hoje, Date.now())) { s.fim = L.ultimoToque(s); guardaSessao(s); fechou = true; }
+  if (fechou) agendaSocialNuvem();
   muda();
 }
 let pediu = false;
@@ -235,7 +451,7 @@ export function fazCheckin(dia) {
   const d = dia == null ? null : E.plano.dias[dia];
   const s = {
     id: uid(), dia: E.hoje, inicio: Date.now(), fim: null, manual: false, diaFicha: dia,
-    nome: d ? L.nomeDoDia(d, E.meus) : 'Treino livre',
+    nome: (d ? L.nomeDoDia(d, E.meus) : 'Treino livre') || 'Treino',
     itens: d ? d.itens.map(paraTreino) : [],
     updatedAt: Date.now(),
   };
@@ -247,11 +463,12 @@ export function apagaSessao(s, texto) {
   E.sessoes = E.sessoes.filter(x => x !== s);
   db.apaga('sessoes', s.id).catch(falhou);
   N.apagaSessaoNuvem(s.id);
+  agendaSocialNuvem();
   paraDescanso();
-  avisa(texto, { nome: 'Desfazer', faz() { E.sessoes.push(s); guardaSessao(s); muda(); } });
+  avisa(texto, { nome: 'Desfazer', faz() { E.sessoes.push(s); guardaSessao(s); agendaSocialNuvem(); muda(); } });
 }
-export function conclui(s) { s.fim = Date.now(); guardaSessao(s); paraDescanso(); }
-export function reabre(s) { s.fim = null; guardaSessao(s); muda(); }
+export function conclui(s) { s.fim = Date.now(); guardaSessao(s); agendaSocialNuvem(); paraDescanso(); }
+export function reabre(s) { s.fim = null; guardaSessao(s); agendaSocialNuvem(); muda(); }
 export function registraDia(dia, diaFicha = null) {
   const idx = diaFicha ?? L.diaDaSemana(dia);
   const d = E.plano.dias[idx], t = L.deIso(dia).getTime();
@@ -261,10 +478,10 @@ export function registraDia(dia, diaFicha = null) {
     itens: [],
     updatedAt: Date.now(),
   };
-  E.sessoes.push(s); guardaSessao(s);
+  E.sessoes.push(s); guardaSessao(s); agendaSocialNuvem();
   avisa(`Treino de ${L.dataCurta(dia)} marcado`, {
     nome: 'Desfazer',
-    faz() { E.sessoes = E.sessoes.filter(x => x !== s); db.apaga('sessoes', s.id).catch(falhou); N.apagaSessaoNuvem(s.id); muda(); },
+    faz() { E.sessoes = E.sessoes.filter(x => x !== s); db.apaga('sessoes', s.id).catch(falhou); N.apagaSessaoNuvem(s.id); agendaSocialNuvem(); muda(); },
   });
   return s;
 }
@@ -274,16 +491,18 @@ export function fazSerie(s, it, v, ultimaDoTreino, comDescanso = true) {
   it.series.push({ ...v, em: Date.now() });
   if (s.manual) s.manual = false;
   guardaSessao(s);
+  if (s.fim != null) agendaSocialNuvem();
   if (comDescanso) {
     if (it.alvo.desc > 0 && !ultimaDoTreino) comecaDescanso(it.alvo.desc); else paraDescanso();
   } else {
     muda();
   }
 }
-export function mudaSerie(s, it, i, v) { it.series[i] = { ...it.series[i], ...v }; guardaSessao(s); muda(); }
+export function mudaSerie(s, it, i, v) { it.series[i] = { ...it.series[i], ...v }; guardaSessao(s); if (s.fim != null) agendaSocialNuvem(); muda(); }
 export function tiraSerie(s, it, i) {
   const [x] = it.series.splice(i, 1); guardaSessao(s);
-  avisa('Série apagada', { nome: 'Desfazer', faz() { it.series.splice(i, 0, x); guardaSessao(s); muda(); } });
+  if (s.fim != null) agendaSocialNuvem();
+  avisa('Série apagada', { nome: 'Desfazer', faz() { it.series.splice(i, 0, x); guardaSessao(s); if (s.fim != null) agendaSocialNuvem(); muda(); } });
 }
 export function poeNoTreino(s, ids) { for (const id of ids) s.itens.push(paraTreino(L.itemNovo(ex(id), uid()))); guardaSessao(s); muda(); }
 export function trocaNoTreino(s, it, id) {
@@ -309,7 +528,7 @@ export function mexeDescanso(d) {
 export function paraDescanso() { if (E.descanso) { E.descanso = null; guardaKV('descanso', false); } muda(); }
 
 /* ---------- ficha ---------- */
-export const guardaPlano = () => { guardaKV('plano'); pedeGuardar(); muda(); };
+export const guardaPlano = () => { guardaKV('plano'); agendaSocialNuvem(); pedeGuardar(); muda(); };
 export function trocaPlano(f, texto) {
   const antes = structuredClone(E.plano); f(E.plano); guardaPlano();
   if (texto) avisa(texto, { nome: 'Desfazer', faz() { E.plano = antes; guardaPlano(); } });
@@ -327,7 +546,7 @@ export function usaModelo(m) {
 }
 
 /* ---------- ajustes, regulagem, exercícios próprios ---------- */
-export function ajusta(k, v) { E.ajustes[k] = v; guardaKV('ajustes'); muda(); }
+export function ajusta(k, v) { E.ajustes[k] = v; guardaKV('ajustes'); if (k === 'meta') agendaSocialNuvem(); muda(); }
 export function anotaReg(id, t) { t = t.trim(); if (t) E.regs[id] = t; else delete E.regs[id]; guardaKV('regs'); muda(); }
 export function criaExercicio(d) { E.meus[d.id] = d; guardaKV('meus'); muda(); }
 export function apagaExercicio(id) {
@@ -382,7 +601,7 @@ export async function montaBackup() {
   return new File([JSON.stringify({
     app: 'no-gas', versao: 2, em: new Date().toISOString(),
     plano: E.plano, ajustes: E.ajustes, regs: E.regs, meus: E.meus,
-    corpo: E.corpo, pesagens: E.pesagens,
+    corpo: E.corpo, pesagens: E.pesagens, perfil: E.perfil, amigos: E.amigos,
     sessoes: E.sessoes, fotos,
   })], `no-gas-${E.hoje}.json`, { type: 'application/json' });
 }
@@ -395,6 +614,8 @@ export async function aplicaBackup(j) {
   const kv = {
     plano: j.plano, ajustes: { ...PADRAO, ...j.ajustes }, regs: j.regs ?? {}, meus: j.meus ?? {},
     corpo: { ...CORPO_PADRAO, ...j.corpo }, pesagens: Array.isArray(j.pesagens) ? j.pesagens : [],
+    perfil: { ...PERFIL_PADRAO, ...E.perfil, ...(j.perfil ?? {}) },
+    amigos: Array.isArray(j.amigos) ? j.amigos : E.amigos,
     descanso: null,
   };
   const fotos = j.fotos.map(f => ({ ex: f.ex, tipo: f.tipo, em: f.em ?? 0, buf: deB64(f.b64), mini: deB64(f.mini ?? f.b64) }));
@@ -402,6 +623,7 @@ export async function aplicaBackup(j) {
   for (const id of E.fotos.keys()) esquece(id);
   Object.assign(E, kv, { sessoes: j.sessoes, fotos: new Map(fotos.map(f => [f.ex, f.em])) });
   N.substituiTudoNuvem(E);
+  agendaSocialNuvem();
   viraDia();
 }
 export async function apagaTudo() {
@@ -409,8 +631,12 @@ export async function apagaTudo() {
   for (const id of E.fotos.keys()) esquece(id);
   Object.assign(E, {
     plano: L.fichaVazia(), ajustes: { ...PADRAO }, regs: {}, meus: {},
-    corpo: { ...CORPO_PADRAO }, pesagens: [], sessoes: [], fotos: new Map(), descanso: null,
+    corpo: { ...CORPO_PADRAO }, pesagens: [],
+    perfil: { ...PERFIL_PADRAO, codigoAmigo: E.perfil.codigoAmigo },
+    amigos: [], sessoes: [], fotos: new Map(), descanso: null,
   });
   N.substituiTudoNuvem(E);
+  agendaSocialNuvem();
+  reiniciaAssinaturaSocial();
   muda();
 }

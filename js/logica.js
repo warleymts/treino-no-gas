@@ -168,6 +168,151 @@ export function lePesoDaUrl(search = '', hash = '') {
   return null;
 }
 
+/* ---------- Placar entre amigos (semanal, campeão do mês e mural Tá pago!) ---------- */
+const ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** Gera código curto e fácil de ditar, ex.: GAS-7K2MP */
+export function geraCodigoAmigo(rand = Math.random) {
+  let out = '';
+  for (let i = 0; i < 5; i++) out += ALFABETO_CODIGO[Math.floor(rand() * ALFABETO_CODIGO.length)];
+  return `GAS-${out}`;
+}
+
+/** Normaliza código digitado/colado pelo usuário; aceita com ou sem prefixo GAS- */
+export function normalizaCodigoAmigo(txt = '') {
+  const limpo = String(txt).toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/^-+|-+$/g, '');
+  if (!limpo) return '';
+  const comPrefixo = limpo.startsWith('GAS-') ? limpo : (limpo.length === 5 && !limpo.includes('-') ? `GAS-${limpo}` : limpo);
+  return /^[A-Z0-9-]{4,16}$/.test(comPrefixo) ? comPrefixo : '';
+}
+
+/** Lê código de convite de amigo na URL (?amigo=GAS-XXXXX ou #placar?amigo=GAS-XXXXX) */
+export function leConviteDaUrl(search = '', hash = '') {
+  const fontes = [search, hash.includes('?') ? hash.slice(hash.indexOf('?')) : ''];
+  for (const f of fontes) {
+    if (!f) continue;
+    const raw = new URLSearchParams(f).get('amigo');
+    if (!raw) continue;
+    const cod = normalizaCodigoAmigo(raw);
+    if (cod) return cod;
+  }
+  return null;
+}
+
+/** Retorna YYYY-MM do mês anterior a hojeIso (YYYY-MM-DD) */
+export function mesAnteriorIso(hojeIso) {
+  const ano = Number(hojeIso.slice(0, 4)), mes = Number(hojeIso.slice(5, 7)) - 1;
+  const d = new Date(ano, mes - 1, 1, 12);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Calcula resumo social do usuário (sem peso/IMC ou dados sensíveis) para publicar em /perfis/{uid} */
+export function resumoSocial(sessoes = [], metaSem = 0, hojeIso = iso(new Date())) {
+  const concluidas = (sessoes ?? []).filter(s => s && (s.fim != null || s.manual));
+  const diasUnicos = new Set(concluidas.map(s => s.dia).filter(Boolean));
+  const semId = segundaDe(hojeIso);
+  const mesId = hojeIso.slice(0, 7);
+  const mesAntId = mesAnteriorIso(hojeIso);
+  let semanaDias = 0, mesDias = 0, mesAntDias = 0;
+  for (const dia of diasUnicos) {
+    if (segundaDe(dia) === semId) semanaDias++;
+    if (dia.startsWith(mesId)) mesDias++;
+    if (dia.startsWith(mesAntId)) mesAntDias++;
+  }
+  const m = Number.isInteger(metaSem) && metaSem >= 0 && metaSem <= 7 ? metaSem : 0;
+  return {
+    meta: m,
+    semanaId: semId,
+    semanaDias: Math.min(7, semanaDias),
+    mesId,
+    mesDias: Math.min(31, mesDias),
+    mesAntId,
+    mesAntDias: Math.min(31, mesAntDias),
+    sequencia: Math.min(500, sequencia(concluidas, m, hojeIso)),
+  };
+}
+
+/** Ajusta contagens semanais e mensais de um perfil para a data atual (virada automática sem backend) */
+export function efetivoSocial(perfil, hojeIso = iso(new Date())) {
+  const semAtual = segundaDe(hojeIso);
+  const mesAtual = hojeIso.slice(0, 7);
+  const mesAnt = mesAnteriorIso(hojeIso);
+  const meta = Math.max(0, Math.min(7, Number(perfil?.meta) || 0));
+  const semanaDias = perfil?.semanaId === semAtual ? Math.max(0, Math.min(7, Number(perfil.semanaDias) || 0)) : 0;
+  const mesDias = perfil?.mesId === mesAtual ? Math.max(0, Math.min(31, Number(perfil.mesDias) || 0)) : 0;
+  let mesAntDias = 0;
+  if (perfil?.mesId === mesAtual && perfil?.mesAntId === mesAnt) mesAntDias = Math.max(0, Math.min(31, Number(perfil.mesAntDias) || 0));
+  else if (perfil?.mesId === mesAnt) mesAntDias = Math.max(0, Math.min(31, Number(perfil.mesDias) || 0));
+  const pctMeta = meta > 0 ? Math.min(1, semanaDias / meta) : (semanaDias > 0 ? 1 : 0);
+  const bateuMeta = meta > 0 && semanaDias >= meta;
+  const sequenciaAtiva = perfil?.semanaId === semAtual || (perfil?.semanaId && somaDias(perfil.semanaId, 7) === semAtual)
+    ? Math.max(0, Number(perfil.sequencia) || 0)
+    : 0;
+  return { ...perfil, meta, semanaDias, mesDias, mesAntDias, pctMeta, bateuMeta, sequenciaAtiva };
+}
+
+/** Placar da semana ("Quem tá no gás?"): ordena por treinos na semana, % da meta e constância */
+export function rankingSemanal(perfis = [], hojeIso = iso(new Date())) {
+  return perfis
+    .filter(Boolean)
+    .map(p => efetivoSocial(p, hojeIso))
+    .sort((a, b) =>
+      (b.semanaDias - a.semanaDias)
+      || (Number(b.bateuMeta) - Number(a.bateuMeta))
+      || (b.pctMeta - a.pctMeta)
+      || (b.mesDias - a.mesDias)
+      || (b.sequenciaAtiva - a.sequenciaAtiva)
+      || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR')
+    );
+}
+
+/** Campeão do mês: pódio do mês atual + campeão do mês anterior */
+export function rankingMensal(perfis = [], hojeIso = iso(new Date())) {
+  const mesAtual = hojeIso.slice(0, 7);
+  const mesAnterior = mesAnteriorIso(hojeIso);
+  const lista = perfis.filter(Boolean).map(p => efetivoSocial(p, hojeIso));
+  const podio = [...lista].sort((a, b) =>
+    (b.mesDias - a.mesDias)
+    || (b.semanaDias - a.semanaDias)
+    || (b.sequenciaAtiva - a.sequenciaAtiva)
+    || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR')
+  );
+  const anteriores = [...lista]
+    .filter(p => p.mesAntDias > 0)
+    .sort((a, b) => (b.mesAntDias - a.mesAntDias) || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+  return {
+    mesAtual,
+    mesAnterior,
+    podio,
+    campeaoAnterior: anteriores[0] ?? null,
+  };
+}
+
+/** Texto curto de tempo relativo para o mural "Tá pago!" */
+export function tempoRelativo(ms, agora = Date.now()) {
+  const diff = Math.max(0, agora - (Number(ms) || 0));
+  const min = Math.floor(diff / 6e4);
+  if (min < 2) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `há ${h} h`;
+  const dias = Math.floor(h / 24);
+  if (dias === 1) return 'ontem';
+  if (dias < 7) return `há ${dias} dias`;
+  return dataCurta(iso(new Date(ms)));
+}
+
+/** Mensagem de convite para adicionar amigo no Placar */
+export function mensagemConviteAmigo(codigo, urlBase = '', nome = '') {
+  const link = urlBase ? `${urlBase.replace(/#.*$/, '').replace(/\?.*$/, '')}#placar?amigo=${encodeURIComponent(codigo)}` : '';
+  const quem = nome ? nome.trim().split(/\s+/)[0] : '';
+  const titulo = 'Entra no meu Placar no No Gás!';
+  const texto = quem
+    ? `${quem} te chamou para disputar constância de treino no No Gás!\n\nEntre no placar semanal, campeão do mês e mural “Tá pago!” usando o código ${codigo} ou abrindo o link:`
+    : `Bora disputar constância de treino no No Gás!\n\nEntre na minha lista de amigos usando o código ${codigo} ou abrindo o link:`;
+  return { titulo, texto, link, completo: link ? `${texto}\n${link}` : texto };
+}
+
 /** Semanas do mês (segunda a domingo); null fora do mês. mes: 0 a 11 */
 export function gradeDoMes(ano, mes) {
   const n = new Date(ano, mes + 1, 0).getDate();

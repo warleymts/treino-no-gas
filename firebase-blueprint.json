@@ -2,12 +2,14 @@
   "entities": {
     "UserConfig": {
       "title": "UserConfig",
-      "description": "Perfil privado, ficha semanal, ajustes, regulagens, exercícios próprios e dados corporais do usuário.",
+      "description": "Perfil privado, ficha semanal, ajustes, regulagens, exercícios próprios, lista privada de amigos e dados corporais do usuário.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
         "displayName": { "type": "string", "maxLength": 120 },
-        "photoURL": { "type": "string", "maxLength": 2048 },
+        "photoURL": { "type": "string", "maxLength": 32000 },
+        "codigoAmigo": { "type": "string", "maxLength": 16 },
+        "amigos": { "type": "array", "maxItems": 50 },
         "plano": {
           "type": "object",
           "properties": {
@@ -29,11 +31,11 @@
         "createdAt": { "type": "integer" },
         "updatedAt": { "type": "integer" }
       },
-      "required": ["uid", "displayName", "photoURL", "plano", "ajustes", "regs", "meus", "perfilCorpo", "createdAt", "updatedAt"]
+      "required": ["uid", "displayName", "photoURL", "codigoAmigo", "amigos", "plano", "ajustes", "regs", "meus", "perfilCorpo", "createdAt", "updatedAt"]
     },
     "Sessao": {
       "title": "Sessao",
-      "description": "Sessão de treino realizada ou registrada pelo usuário.",
+      "description": "Sessão de treino privada realizada ou registrada pelo usuário.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 64 },
@@ -51,7 +53,7 @@
     },
     "Pesagem": {
       "title": "Pesagem",
-      "description": "Registro de peso corporal do usuário em uma data específica.",
+      "description": "Registro privado de peso corporal do usuário em uma data específica.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 64 },
@@ -63,12 +65,73 @@
         "updatedAt": { "type": "integer" }
       },
       "required": ["id", "uid", "dia", "kg", "obs", "criadoEm", "updatedAt"]
+    },
+    "CodigoAmigo": {
+      "title": "CodigoAmigo",
+      "description": "Mapeamento de código curto de convite (ex.: GAS-7K2MP) para UID do usuário.",
+      "type": "object",
+      "properties": {
+        "codigo": { "type": "string", "pattern": "^[A-Z0-9-]{4,16}$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "integer" }
+      },
+      "required": ["codigo", "uid", "createdAt"]
+    },
+    "PerfilPublico": {
+      "title": "PerfilPublico",
+      "description": "Resumo social de treinos (sem e-mail, peso ou IMC) exibido no Placar para amigos que possuem o código.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "nome": { "type": "string", "maxLength": 60 },
+        "foto": { "type": "string", "maxLength": 32000 },
+        "codigo": { "type": "string", "maxLength": 16 },
+        "meta": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "semanaId": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "semanaDias": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "mesId": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "mesDias": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "mesAntId": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "mesAntDias": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "sequencia": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "updatedAt": { "type": "integer" }
+      },
+      "required": ["uid", "nome", "foto", "codigo", "meta", "semanaId", "semanaDias", "mesId", "mesDias", "mesAntId", "mesAntDias", "sequencia", "updatedAt"]
+    },
+    "PagoSocial": {
+      "title": "PagoSocial",
+      "description": "Cartão resumido de treino concluído para o mural Tá pago! dos amigos (sem dados corporais).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "dia": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "nome": { "type": "string", "maxLength": 80 },
+        "duracaoMin": { "type": "integer", "minimum": 0, "maximum": 360 },
+        "series": { "type": "integer", "minimum": 0, "maximum": 200 },
+        "volume": { "type": "integer", "minimum": 0, "maximum": 200000 },
+        "recordes": { "type": "integer", "minimum": 0, "maximum": 40 },
+        "fimEm": { "type": "integer" }
+      },
+      "required": ["id", "uid", "dia", "nome", "duracaoMin", "series", "volume", "recordes", "fimEm"]
+    },
+    "ReacaoGas": {
+      "title": "ReacaoGas",
+      "description": "Reação 🔥 (Dar gás) de um usuário autenticado em um treino do mural Tá pago!.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "nome": { "type": "string", "maxLength": 60 },
+        "tipo": { "type": "string", "enum": ["gas"] },
+        "em": { "type": "integer" }
+      },
+      "required": ["uid", "nome", "tipo", "em"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": "UserConfig",
-      "description": "Configuração privada, ficha e perfil corporal do usuário (acesso exclusivo do dono)."
+      "description": "Configuração privada, ficha, lista de amigos e perfil corporal do usuário (acesso exclusivo do dono)."
     },
     "/users/{userId}/sessoes/{sessaoId}": {
       "schema": "Sessao",
@@ -77,6 +140,22 @@
     "/users/{userId}/pesagens/{pesagemId}": {
       "schema": "Pesagem",
       "description": "Registros de peso corporal do usuário (acesso exclusivo do dono)."
+    },
+    "/codigos/{codigo}": {
+      "schema": "CodigoAmigo",
+      "description": "Resolução de código curto para UID (get autenticado, sem list, criação/exclusão apenas pelo dono)."
+    },
+    "/perfis/{userId}": {
+      "schema": "PerfilPublico",
+      "description": "Resumo social de constância de treinos sem PII/peso (get autenticado por UID conhecido, sem list, escrita apenas pelo dono)."
+    },
+    "/perfis/{userId}/pagos/{sessaoId}": {
+      "schema": "PagoSocial",
+      "description": "Últimos treinos concluídos para o mural Tá pago! (leitura autenticada, escrita apenas pelo dono)."
+    },
+    "/perfis/{userId}/pagos/{sessaoId}/reacoes/{reatorUid}": {
+      "schema": "ReacaoGas",
+      "description": "Reações 🔥 por UID do reator (criação/atualização apenas pelo próprio reator; exclusão pelo reator ou dono do treino)."
     }
   }
 }

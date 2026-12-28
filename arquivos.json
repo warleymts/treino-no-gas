@@ -27,5 +27,6 @@
   "js/telas/maquinas.js",
   "js/telas/painel.js",
   "js/telas/peso.js",
+  "js/telas/placar.js",
   "js/telas/treino.js"
 ]

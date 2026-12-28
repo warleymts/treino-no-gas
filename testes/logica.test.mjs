@@ -69,6 +69,60 @@ test('Saúde Android/iOS: detecção de dispositivo, intents, TCX e CSV', () => 
   assert.equal(csv.split('\n')[1], '2026-12-28,80.2,26.2,"Em ""jejum"""');
 });
 
+test('Placar entre amigos: códigos, ranking semanal, campeão do mês e virada automática', () => {
+  const cod = L.geraCodigoAmigo(() => 0);
+  assert.equal(cod, 'GAS-AAAAA');
+  assert.equal(L.normalizaCodigoAmigo('7k2mp'), 'GAS-7K2MP');
+  assert.equal(L.normalizaCodigoAmigo(' gas-9x3a '), 'GAS-9X3A');
+  assert.equal(L.normalizaCodigoAmigo('!!'), '');
+  assert.equal(L.leConviteDaUrl('?amigo=7k2mp', ''), 'GAS-7K2MP');
+  assert.equal(L.leConviteDaUrl('', '#placar?amigo=GAS-9X3AB'), 'GAS-9X3AB');
+  assert.equal(L.mesAnteriorIso('2027-01-10'), '2026-12');
+  assert.equal(L.mesAnteriorIso('2026-12-28'), '2026-11');
+
+  const sessoes = [
+    { id: '1', dia: '2026-12-28', inicio: 1, fim: 2, manual: false, itens: [] },
+    { id: '2', dia: '2026-12-29', inicio: 1, fim: 2, manual: false, itens: [] },
+    { id: '3', dia: '2026-12-10', inicio: 1, fim: 2, manual: false, itens: [] },
+    { id: '4', dia: '2026-11-20', inicio: 1, fim: 2, manual: false, itens: [] },
+    { id: '5', dia: '2026-11-22', inicio: 1, fim: 2, manual: false, itens: [] },
+  ];
+  const res = L.resumoSocial(sessoes, 3, '2026-12-29');
+  assert.equal(res.semanaId, '2026-12-28');
+  assert.equal(res.semanaDias, 2);
+  assert.equal(res.mesId, '2026-12');
+  assert.equal(res.mesDias, 3);
+  assert.equal(res.mesAntId, '2026-11');
+  assert.equal(res.mesAntDias, 2);
+
+  // Virada automática: amigo que só treinou na semana passada zera nesta semana
+  const pVelho = L.efetivoSocial({ uid: 'a', nome: 'Ana', meta: 3, semanaId: '2026-12-21', semanaDias: 4, mesId: '2026-11', mesDias: 14, mesAntId: '2026-10', mesAntDias: 10 }, '2026-12-29');
+  assert.equal(pVelho.semanaDias, 0);
+  assert.equal(pVelho.mesDias, 0);
+  assert.equal(pVelho.mesAntDias, 14);
+
+  const semRank = L.rankingSemanal([
+    { uid: 'a', nome: 'Ana', meta: 4, semanaId: '2026-12-28', semanaDias: 2, mesId: '2026-12', mesDias: 8 },
+    { uid: 'b', nome: 'Beto', meta: 2, semanaId: '2026-12-28', semanaDias: 2, mesId: '2026-12', mesDias: 6 },
+    { uid: 'c', nome: 'Caio', meta: 4, semanaId: '2026-12-28', semanaDias: 3, mesId: '2026-12', mesDias: 12 },
+  ], '2026-12-29');
+  assert.deepEqual(semRank.map(x => x.uid), ['c', 'b', 'a']);
+
+  const mens = L.rankingMensal([
+    { uid: 'a', nome: 'Ana', meta: 3, semanaId: '2026-12-28', semanaDias: 1, mesId: '2026-12', mesDias: 15, mesAntId: '2026-11', mesAntDias: 10 },
+    { uid: 'b', nome: 'Beto', meta: 3, semanaId: '2026-12-28', semanaDias: 3, mesId: '2026-12', mesDias: 9, mesAntId: '2026-11', mesAntDias: 18 },
+  ], '2026-12-29');
+  assert.deepEqual(mens.podio.map(x => x.uid), ['a', 'b']);
+  assert.equal(mens.campeaoAnterior.uid, 'b');
+  assert.equal(mens.campeaoAnterior.mesAntDias, 18);
+
+  assert.equal(L.tempoRelativo(1000, 1000 + 30000), 'agora');
+  assert.equal(L.tempoRelativo(0, 25 * 60000), 'há 25 min');
+  assert.equal(L.tempoRelativo(0, 3 * 3600000), 'há 3 h');
+  assert.equal(L.tempoRelativo(0, 26 * 3600000), 'ontem');
+  assert.match(L.mensagemConviteAmigo('GAS-7K2MP', 'https://app.test/', 'Warley Silva').completo, /Warley.*GAS-7K2MP.*#placar\?amigo=GAS-7K2MP/s);
+});
+
 test('grade do mês tem 7 colunas e todos os dias', () => {
   for (let m = 0; m < 12; m++) {
     const g = L.gradeDoMes(2027, m);

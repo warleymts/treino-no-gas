@@ -120,6 +120,14 @@ const EFEITOS = {
   apaga: c => nota(c, { de: 410, ate: 240, dura: .085, ganho: .075 }),
   pip: c => nota(c, { de: 660, dura: .065, ganho: .13, tipo: 'triangle' }),
   vai: c => nota(c, { de: 990, dura: .13, ganho: .16, tipo: 'triangle' }),
+  roda: c => {
+    sopro(c, { dura: .012, de: 2400, ate: 1800, ganho: .035 });
+    nota(c, { de: 920, ate: 430, dura: .015, ganho: .042, tipo: 'sine' });
+  },
+  gas: c => {
+    sopro(c, { dura: .06, de: 1500, ate: 2900, ganho: .035 });
+    nota(c, { quando: .02, de: 659, ate: 988, dura: .11, ganho: .11, tipo: 'triangle' });
+  },
 };
 
 export const EFEITOS_SOM = Object.keys(EFEITOS);
@@ -131,7 +139,9 @@ export function somUi(tipo = 'clique', { soSePronto = false, generico = false } 
   if (!fn) return false;
   const agora = performance.now();
   if (generico && agora - ultimoSomEm < 90) return false;
-  if (!generico && tipo !== 'passoMais' && tipo !== 'passoMenos' && agora - ultimoSomEm < 25) return false;
+  const rapido = tipo === 'passoMais' || tipo === 'passoMenos' || tipo === 'roda';
+  if (!generico && !rapido && agora - ultimoSomEm < 25) return false;
+  if (tipo === 'roda' && agora - ultimoSomEm < 26) return false;
   const ctx = soSePronto ? som : destravaSom();
   if (!ctx) return false;
   if (soSePronto && ctx.state !== 'running') return false;
@@ -160,6 +170,7 @@ export function toca() {
   if (E.ajustes.som && som?.state === 'running') { bipe(0, 880, .16); bipe(.24, 880, .16); bipe(.48, 1175, .34); }
 }
 export const toque = () => { if (E.ajustes.vibra && temVibra) navigator.vibrate(12); };
+export const toqueRoda = () => { if (E.ajustes.vibra && temVibra) navigator.vibrate(6); };
 
 /* iOS 26: quando o teclado fecha, as barras de baixo podem ficar deslocadas até a próxima rolagem (WebKit 297779 e 300523).
    Rolar 1 px e voltar faz o Safari recalcular; não dá para ver. */

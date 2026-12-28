@@ -1,8 +1,8 @@
 // Peças de tela reaproveitadas: ícones, boneco, foto, registro, manômetros, ladrilho, controles, conta e anilhas.
 import { html, useState, useEffect, useLayoutEffect, useRef } from './vendor/preact-htm.js';
-import { E, ex as acha, urlFoto, poeFoto, tiraFoto, entrarComGoogle, sairDaConta, urlParaAbrir, emIframe, avisa } from './estado.js';
+import { E, ex as acha, urlFoto, poeFoto, tiraFoto, entrarComGoogle, sairDaConta, urlParaAbrir, emIframe, avisa, nomePerfil, fotoPerfil, salvaPerfil, processaFotoPerfil } from './estado.js';
 import { abreFolha, fechaFolha } from './nav.js';
-import { somUi, plataforma } from './aparelho.js';
+import { somUi, toqueRoda, plataforma } from './aparelho.js';
 import { mostra, num, calculaAnilhas, mensagemCompartilhar, duracaoSessaoMin, caloriasEstimadas, urlAtalhoTreino, urlAtalhoPeso, pesagensOrdenadas, URL_CRIAR_ATALHO, URL_HEALTH_CONNECT, urlAppAndroid, geraTcxTreino, geraCsvPesagens } from './logica.js';
 
 /* ---------- ícones (traço de 2 px, como os desenhos) ---------- */
@@ -11,6 +11,8 @@ const TRACOS = {
   ficha: 'M6 4h12v17H6zM9 4V2.800h6V4M9.500 9.500h5M9.500 13h5M9.500 16.500h3',
   maquinas: 'M3 9.500v5M6 7v10M18 7v10M21 9.500v5M6 12h12',
   peso: 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM8 10a4 4 0 0 1 8 0M12 10l2-2.5',
+  placar: 'M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v5M8.5 19h7',
+  amigos: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 20a6 6 0 0 1 12 0M17 11.5a2.8 2.8 0 1 0 0-5.6M16.5 19.5h4.5a4.5 4.5 0 0 0-3.5-4.4',
   painel: 'M3.500 3.500h7.500v7.500H3.500zM13 3.500h7.500v7.500H13zM3.500 13h7.500v7.500H3.500zM13 13h7.500v7.500H13zM3.500 11A7.500 7.500 0 0 0 11 3.500M13 20.500A7.500 7.500 0 0 1 20.500 13',
   ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400ZM9 14.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400Z',
   camera: 'M4 7.500h3.500L9 5h6l1.500 2.500H20V19H4zM12 9.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7Z',
@@ -134,23 +136,104 @@ export function BotaoGoogle({ texto = 'Entrar com Google', classe = 'bt linha', 
   </div>`;
 }
 
+export function Avatar({ nome = '', foto = '', classe = '' }) {
+  const inicial = (String(nome || 'U').trim()[0] || 'U').toUpperCase();
+  return foto
+    ? html`<img class=${'avatar ' + classe} src=${foto} alt="" referrerpolicy="no-referrer"/>`
+    : html`<span class=${'avatar inicial ' + classe} aria-hidden="true">${inicial}</span>`;
+}
+
+export function FolhaEditarPerfil() {
+  const [nome, poeNome] = useState(() => nomePerfil());
+  const [foto, poeFotoLocal] = useState(() => fotoPerfil());
+  const [fotoCustom, poeFotoCustom] = useState(() => Boolean(E.perfil.fotoCustom));
+  const [processando, poeProc] = useState(false);
+
+  const escolheFoto = async ev => {
+    const arq = ev.target.files?.[0];
+    ev.target.value = '';
+    if (!arq) return;
+    poeProc(true);
+    const dataUrl = await processaFotoPerfil(arq);
+    poeProc(false);
+    if (dataUrl) {
+      somUi('salva');
+      poeFotoLocal(dataUrl);
+      poeFotoCustom(true);
+    }
+  };
+
+  const usaGoogle = () => {
+    somUi('clique');
+    poeFotoLocal(E.conta?.fotoGoogle || E.conta?.foto || '');
+    poeFotoCustom(false);
+  };
+
+  const usaIniciais = () => {
+    somUi('clique');
+    poeFotoLocal('');
+    poeFotoCustom(true);
+  };
+
+  const salva = ev => {
+    ev.preventDefault();
+    somUi('salva');
+    salvaPerfil({ nome, foto: fotoCustom ? foto : '', fotoCustom });
+    fechaFolha(true);
+  };
+
+  const temFotoGoogle = Boolean(E.conta?.fotoGoogle || E.conta?.foto);
+
+  return html`<${Folha} titulo="Editar perfil">
+    <form class="form" onSubmit=${salva}>
+      <div class="perfil-foto-edita">
+        <${Avatar} nome=${nome || E.conta?.email || 'U'} foto=${foto} classe="extra"/>
+        <div class="linha-bt">
+          <label class="bt linha compacto"><${Ico} n="camera" t=${18}/>Tirar foto<input type="file" accept="image/*" capture="user" onChange=${escolheFoto}/></label>
+          <label class="bt linha compacto"><${Ico} n="galeria" t=${18}/>Galeria<input type="file" accept="image/*" onChange=${escolheFoto}/></label>
+        </div>
+        ${processando && html`<p class="nota" role="status">Ajustando foto…</p>`}
+        <div class="perfil-foto-acoes">
+          ${temFotoGoogle && fotoCustom && html`<button type="button" class="bt texto compacto" onClick=${usaGoogle}>Voltar à foto do Google</button>`}
+          ${foto && html`<button type="button" class="bt texto compacto" onClick=${usaIniciais}>Usar só iniciais</button>`}
+        </div>
+      </div>
+      <label class="campo">
+        <span>Nome ou apelido</span>
+        <input value=${nome} maxlength="40" enterkeyhint="done" autocomplete="nickname" placeholder="Como quer aparecer no app e no Placar" onInput=${ev => poeNome(ev.target.value)}/>
+      </label>
+      <p class="nota">Seu nome e foto aparecem na saudação, no cartão “Tá pago!” e no Placar com seus amigos.</p>
+      <button type="submit" class="bt gas grande" disabled=${processando}><${Ico} n="ok"/>Salvar perfil</button>
+    </form>
+  </${Folha}>`;
+}
+
 export function FolhaConta() {
   const u = E.conta;
+  const nome = nomePerfil() || 'Conta Google';
+  const foto = fotoPerfil();
+  const cod = E.perfil.codigoAmigo;
   const rotuloEstado = E.nuvem.estado === 'sincronizado' ? 'Sincronizado na nuvem' : E.nuvem.estado === 'sincronizando' ? 'Sincronizando…' : E.nuvem.estado === 'erro' ? 'Sem sincronizar agora' : 'Apenas neste aparelho';
-  return html`<${Folha} titulo=${u ? 'Sua conta' : 'Sincronizar com Google'}>
+  return html`<${Folha} titulo=${u ? 'Seu perfil e conta' : 'Sincronizar com Google'}>
     ${u ? html`
       <div class="conta-cabeca">
-        ${u.foto ? html`<img class="avatar grande" src=${u.foto} alt="" referrerpolicy="no-referrer"/>` : html`<span class="avatar grande inicial" aria-hidden="true">${(u.nome || u.email || 'U')[0].toUpperCase()}</span>`}
-        <div class="txt"><b>${u.nome || 'Conta Google'}</b><small>${u.email}</small></div>
+        <${Avatar} nome=${nome || u.email} foto=${foto} classe="grande"/>
+        <div class="txt"><b>${nome}</b><small>${u.email}</small></div>
       </div>
       <p class="selo-estado st-ok"><${Ico} n="nuvem" t=${18}/><span>${rotuloEstado}</span></p>
-      <p class="nota">Sua ficha, treinos, regulagens e pesagens ficam salvos na sua conta e aparecem em qualquer celular em que você entrar.</p>
+      ${cod && html`<div class="codigo-faixa">
+        <span>Seu código de amigo: <b>${cod}</b></span>
+        <button type="button" class="bt-chip" onClick=${async () => { somUi('salva'); await copiaTexto(cod); avisa(`Código ${cod} copiado`); }}>Copiar</button>
+      </div>`}
+      <button type="button" class="bt gas" onClick=${() => abreFolha(FolhaEditarPerfil)}><${Ico} n="lapis"/>Editar nome e foto</button>
+      <p class="nota">Sua ficha, treinos, regulagens e pesagens ficam salvos na sua conta. Seu peso e IMC continuam privados (nunca aparecem no Placar).</p>
       ${E.nuvem.erro && html`<p class="erro" role="alert">${E.nuvem.erro}</p>`}
       <button type="button" class="bt perigo" onClick=${async () => { somUi('apaga'); fechaFolha(); await sairDaConta(); }}><${Ico} n="sair"/>Sair da conta</button>
     ` : html`
-      <p>Entre com sua conta Google para ver sua saudação ao abrir o app e sincronizar ficha, treinos e acompanhamento de peso entre dispositivos.</p>
+      <p>Entre com sua conta Google para personalizar nome e foto, disputar no Placar com amigos e sincronizar ficha, treinos e peso entre dispositivos.</p>
       <p class="nota">Seus dados atuais deste aparelho são enviados automaticamente no primeiro login.</p>
       <${BotaoGoogle} classe="bt gas grande" aoEntrar=${() => fechaFolha()}/>
+      <button type="button" class="bt linha" onClick=${() => abreFolha(FolhaEditarPerfil)}><${Ico} n="lapis"/>Mudar nome e foto neste aparelho</button>
     `}
   </${Folha}>`;
 }
@@ -249,8 +332,9 @@ function PassosAtalhoTreino() {
     <${BotaoCriarAtalho} nome="No Gas Treino"/>
     <ol class="passos">
       <li>Toque no nome no topo do novo atalho e cole exatamente: <b>No Gas Treino</b> <button type="button" class="bt-chip" onClick=${async () => { somUi('salva'); await copiaTexto('No Gas Treino'); avisa('Nome “No Gas Treino” copiado'); }}>Copiar</button></li>
-      <li>Adicione a ação <b>Registrar Treino</b> (ou <b>Log Workout</b> em inglês).</li>
-      <li>Em <b>Tipo / Type</b> escolha <b>Treino de Força Tradicional</b> (<b>Traditional Strength Training</b>); em <b>Duração / Duration</b> toque e escolha <b>Entrada do Atalho</b> (<b>Shortcut Input</b>) em minutos. Toque em <b>OK / Done</b>.</li>
+      <li>Adicione a ação <b>Registrar Treino</b> (<b>Log Workout</b>) e escolha <b>Treino de Força Tradicional</b> (<b>Traditional Strength Training</b>).</li>
+      <li>Expanda a setinha <b>(v)</b> da ação e preencha: <b>Date</b> = <b>Current Date</b>, <b>Duration</b> = <b>Shortcut Input</b> (toque nela e mude <b>Type</b> para <b>Number</b>, em <b>minutes</b>), <b>Calories</b> = <b>0</b> e <b>Distance</b> = <b>0</b> <i>(deixar Distance em branco dá erro no iOS!)</i>.</li>
+      <li><b>1ª vez:</b> em <b>Settings → Health → Data Access &amp; Devices → Shortcuts</b>, ative <b>Workouts</b>, <b>Active Energy</b> e <b>Walking + Running Distance</b>.</li>
     </ol>
   </div>`;
 }
@@ -260,8 +344,9 @@ function PassosAtalhoPeso() {
     <${BotaoCriarAtalho} nome="No Gas Peso"/>
     <ol class="passos">
       <li>Toque no nome no topo do novo atalho e cole exatamente: <b>No Gas Peso</b> <button type="button" class="bt-chip" onClick=${async () => { somUi('salva'); await copiaTexto('No Gas Peso'); avisa('Nome “No Gas Peso” copiado'); }}>Copiar</button></li>
-      <li>Adicione a ação <b>Registrar Amostra de Saúde</b> (ou <b>Log Health Sample</b> em inglês).</li>
-      <li>Em <b>Tipo / Type</b> escolha <b>Peso</b> (<b>Weight</b>); em <b>Valor / Value</b> escolha <b>Entrada do Atalho</b> (<b>Shortcut Input</b>) em <b>kg</b>. Toque em <b>OK / Done</b>.</li>
+      <li>Adicione a ação <b>Registrar Amostra de Saúde</b> (<b>Log Health Sample</b>).</li>
+      <li>Em <b>Tipo / Type</b> escolha <b>Peso</b> (<b>Weight</b>); em <b>Valor / Value</b> escolha <b>Entrada do Atalho</b> (<b>Shortcut Input</b>), toque sobre ela e mude <b>Tipo / Type</b> para <b>Número / Number</b> (em <b>kg</b>).</li>
+      <li><b>Importante na 1ª vez:</b> toque em <b>▶ (Play)</b> dentro do Shortcuts uma vez para autorizar gravação de Peso no Apple Health.</li>
     </ol>
   </div>`;
 }
@@ -322,7 +407,7 @@ export function FolhaSaudeTreino({ s }) {
     <div class="campo"><span>Ajustar duração enviada</span><${Passo} rotulo="minutos do treino" un="min" min=${1} max=${300} passo=${5} valor=${min} aoMudar=${v => poeMin(v ?? minInicial)}/></div>
     ${modo === 'ios' ? html`
       <a class="bt gas grande" href=${href} onClick=${() => { somUi('salva'); marcaAtalho('treino'); poePronto(true); }}><${Ico} n="coracao"/>Enviar para o Apple Fitness</a>
-      ${!pronto && html`<p class="nota">Se aparecer “Could not find the shortcut”, crie o atalho <b>No Gas Treino</b> 1 única vez abaixo (leva 20 s):</p>`}
+      ${!pronto && html`<p class="nota">Se der erro no Shortcuts, confira os passos abaixo (mude <b>Shortcut Input</b> para <b>Number</b> e libere o Health no 1º Play).</p>`}
       <details class="guia-atalho" open=${!pronto}>
         <summary>${pronto ? 'Ver passos do atalho “No Gas Treino”' : '1ª vez: criar o atalho “No Gas Treino” (20 s)'}</summary>
         <div class="guia-corpo">
@@ -363,10 +448,10 @@ export function FolhaSaudePeso({ kg }) {
 
   return html`<${Folha} titulo=${titulo}>
     ${plataforma === 'outro' && html`<${Opcoes} rotulo="Tipo de aparelho" opcoes=${[['ios', 'iPhone'], ['android', 'Android']]} valor=${modo} aoMudar=${poeModo}/>`}
-    <div class="campo"><span>Peso para enviar ao Saúde</span><${Passo} rotulo="peso em quilos" un="kg" min=${20} max=${400} passo=${0.1} valor=${valor} aoMudar=${v => poeValor(v ?? 75)}/></div>
+    <${SeletorPeso} rotulo="Peso para enviar ao Saúde" valor=${valor} aoMudar=${poeValor}/>
     ${modo === 'ios' ? html`
       <a class="bt gas grande" href=${href} onClick=${() => { somUi('salva'); marcaAtalho('peso'); poePronto(true); }}><${Ico} n="coracao"/>Enviar ${pesoTxt} para o Saúde</a>
-      ${!pronto && html`<p class="nota">Se aparecer “Could not find the shortcut”, crie o atalho <b>No Gas Peso</b> 1 única vez abaixo:</p>`}
+      ${!pronto && html`<p class="nota">Se der erro no Shortcuts, confira os passos abaixo (mude <b>Shortcut Input</b> para <b>Number</b> e libere o Health no 1º Play).</p>`}
       <details class="guia-atalho" open=${!pronto}>
         <summary>${pronto ? 'Ver passos do atalho “No Gas Peso”' : '1ª vez: criar o atalho “No Gas Peso” (20 s)'}</summary>
         <div class="guia-corpo">
@@ -466,6 +551,148 @@ export function FolhaAnilhas({ kgInicial = 40 }) {
       `}
     </div>
   </${Folha}>`;
+}
+
+/* ---------- seletor em roda estilo iPhone (arrastar com clique tátil / vibração) ---------- */
+const RODA_H = 44;
+
+export function RodaColuna({ itens, valor, aoMudar, rotulo, formata = String, estreita = false }) {
+  const ref = useRef(null);
+  const idxVal = Math.max(0, itens.indexOf(valor));
+  const [ativo, poeAtivo] = useState(idxVal);
+  const ult = useRef(idxVal);
+  const drag = useRef(null);
+  const prontoRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollTop = idxVal * RODA_H;
+    ult.current = idxVal;
+    poeAtivo(idxVal);
+    const t = setTimeout(() => { prontoRef.current = true; }, 80);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (idxVal !== ult.current && Math.abs(el.scrollTop - idxVal * RODA_H) > RODA_H * 0.45) {
+      ult.current = idxVal;
+      poeAtivo(idxVal);
+      el.scrollTop = idxVal * RODA_H;
+    }
+  }, [idxVal]);
+
+  const aoRolar = ev => {
+    const el = ev.currentTarget;
+    const i = Math.max(0, Math.min(itens.length - 1, Math.round(el.scrollTop / RODA_H)));
+    if (i !== ult.current) {
+      ult.current = i;
+      poeAtivo(i);
+      if (prontoRef.current) { toqueRoda(); somUi('roda'); }
+      aoMudar(itens[i]);
+    }
+  };
+
+  const vaiPara = i => {
+    const k = Math.max(0, Math.min(itens.length - 1, i));
+    ref.current?.scrollTo({ top: k * RODA_H, behavior: 'smooth' });
+  };
+
+  const onDown = ev => {
+    if (ev.pointerType !== 'mouse' || ev.button !== 0) return;
+    const el = ref.current;
+    if (!el) return;
+    drag.current = { y: ev.clientY, top: el.scrollTop, moveu: false };
+    el.setPointerCapture(ev.pointerId);
+    el.classList.add('arrastando');
+  };
+  const onMove = ev => {
+    if (!drag.current || !ref.current) return;
+    const dy = ev.clientY - drag.current.y;
+    if (Math.abs(dy) > 4) drag.current.moveu = true;
+    ref.current.scrollTop = drag.current.top - dy;
+  };
+  const onUp = ev => {
+    if (!drag.current || !ref.current) return;
+    const moveu = drag.current.moveu;
+    drag.current = null;
+    ref.current.classList.remove('arrastando');
+    try { ref.current.releasePointerCapture(ev.pointerId); } catch { /* ok */ }
+    if (moveu) vaiPara(Math.round(ref.current.scrollTop / RODA_H));
+  };
+  const onKey = ev => {
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') { ev.preventDefault(); vaiPara(ult.current - 1); }
+    else if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') { ev.preventDefault(); vaiPara(ult.current + 1); }
+  };
+
+  return html`<div
+    ref=${ref}
+    class=${'roda-col' + (estreita ? ' estreita' : '')}
+    role="listbox"
+    tabindex="0"
+    aria-label=${rotulo}
+    onScroll=${aoRolar}
+    onPointerdown=${onDown}
+    onPointermove=${onMove}
+    onPointerup=${onUp}
+    onPointercancel=${onUp}
+    onKeydown=${onKey}
+  >
+    ${itens.map((it, k) => {
+      const dist = Math.abs(k - ativo);
+      const cl = dist === 0 ? 'centro' : dist === 1 ? 'perto' : 'longe';
+      return html`<button
+        key=${it}
+        type="button"
+        role="option"
+        aria-selected=${k === ativo}
+        tabindex="-1"
+        class=${'roda-item ' + cl}
+        onClick=${() => { if (!drag.current?.moveu) vaiPara(k); }}
+      >${formata(it)}</button>`;
+    })}
+  </div>`;
+}
+
+const INTEIROS_PESO = Array.from({ length: 226 }, (_, i) => i + 25); // 25 a 250 kg
+const DECIMOS_PESO = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const ALTURAS_CM = Array.from({ length: 141 }, (_, i) => i + 100); // 100 a 240 cm
+
+/** Painel de roda dupla estilo iPhone para peso (inteiro + décimos em kg) */
+export function SeletorPeso({ rotulo = 'Peso', valor = 75, aoMudar }) {
+  const clamped = Math.min(250, Math.max(25, Number(valor) || 75));
+  const x10 = Math.round(clamped * 10);
+  const inteiro = Math.floor(x10 / 10);
+  const decimo = x10 % 10;
+  return html`<div class="campo roda-bloco">
+    <div class="roda-cabeca"><span>${rotulo}</span><b class="roda-val">${mostra(x10 / 10, 1)} kg</b></div>
+    <div class="roda-caixa" aria-label=${rotulo}>
+      <div class="roda-lente" aria-hidden="true"></div>
+      <div class="roda-grade peso">
+        <${RodaColuna} rotulo=${`${rotulo} em quilos inteiros`} itens=${INTEIROS_PESO} valor=${inteiro} aoMudar=${n => aoMudar(Math.min(250, Math.round((n + decimo / 10) * 10) / 10))}/>
+        <span class="roda-sep" aria-hidden="true">,</span>
+        <${RodaColuna} estreita rotulo=${`Décimos de ${rotulo.toLowerCase()}`} itens=${DECIMOS_PESO} valor=${decimo} aoMudar=${d => aoMudar(Math.min(250, Math.round((inteiro + d / 10) * 10) / 10))}/>
+        <span class="roda-un" aria-hidden="true">kg</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+/** Painel de roda estilo iPhone para altura (100 a 240 cm) */
+export function SeletorAltura({ rotulo = 'Altura', valor = 172, aoMudar }) {
+  const cm = Math.min(240, Math.max(100, Math.round(Number(valor) || 172)));
+  return html`<div class="campo roda-bloco">
+    <div class="roda-cabeca"><span>${rotulo}</span><b class="roda-val">${mostra(cm / 100, 2)} m <small>(${cm} cm)</small></b></div>
+    <div class="roda-caixa" aria-label=${rotulo}>
+      <div class="roda-lente" aria-hidden="true"></div>
+      <div class="roda-grade altura">
+        <${RodaColuna} rotulo="Altura em centímetros" itens=${ALTURAS_CM} valor=${cm} aoMudar=${aoMudar}/>
+        <span class="roda-un" aria-hidden="true">cm</span>
+      </div>
+    </div>
+  </div>`;
 }
 
 /* ---------- controle de − valor + ---------- */

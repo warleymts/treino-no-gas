@@ -2,7 +2,7 @@ import { html, useState, useEffect } from '../vendor/preact-htm.js';
 import * as A from '../estado.js';
 import { abreFolha, voltar, trocaRota } from '../nav.js';
 import { iphone, android, instalado, convite, instala, temVibra, temTela, aplicaTema, guardados, somUi, DESENHOS } from '../aparelho.js';
-import { Ico, Passo, Opcoes, Chave, BotaoGoogle, FolhaCompartilhar, FolhaGuiaSaude, confirma, Folha } from '../pecas.js';
+import { Ico, Passo, Opcoes, Chave, Avatar, BotaoGoogle, FolhaEditarPerfil, FolhaCompartilhar, FolhaGuiaSaude, confirma, Folha } from '../pecas.js';
 import { InstalaIphone } from './hoje.js';
 const { E } = A;
 
@@ -44,21 +44,24 @@ export function Ajustes() {
   return html`<section class="tela-ajustes">
     <header class="barra"><button type="button" class="so-ico" aria-label="Voltar" onClick=${() => voltar('hoje')}><${Ico} n="volta"/></button><h1>Ajustes</h1><i></i></header>
     ${E.nuvem.ativo && html`<div class="placa">
-      <h2>Conta Google e nuvem</h2>
+      <h2>Perfil e conta Google</h2>
       ${u ? html`
         <div class="conta-cabeca" style="margin-top:10px">
-          ${u.foto ? html`<img class="avatar grande" src=${u.foto} alt="" referrerpolicy="no-referrer"/>` : html`<span class="avatar grande" aria-hidden="true">${(u.nome || u.email || 'U')[0].toUpperCase()}</span>`}
-          <div class="txt"><b>${u.nome || 'Conta Google'}</b><small>${u.email}</small></div>
+          <${Avatar} nome=${A.nomePerfil() || u.email} foto=${A.fotoPerfil()} classe="grande"/>
+          <div class="txt"><b>${A.nomePerfil() || 'Conta Google'}</b><small>${u.email}</small></div>
         </div>
         <p class=${'selo-estado st-' + (E.nuvem.estado === 'erro' ? 'perigo' : 'ok')} style="margin-top:10px"><${Ico} n="nuvem" t=${18}/><span>${estadoNuvem}</span></p>
-        <p class="nota" style="margin-top:6px">Ficha, treinos, regulagens, exercícios próprios e peso/IMC sincronizam automaticamente. As fotos das máquinas continuam salvas só neste aparelho.</p>
+        <p class="nota" style="margin-top:6px">Ficha, treinos, regulagens, peso/IMC e perfil sincronizam automaticamente. Peso e IMC continuam 100% privados.</p>
         ${E.nuvem.erro && html`<p class="erro" role="alert" style="margin-top:6px">${E.nuvem.erro}</p>`}
-        <button type="button" class="bt perigo" style="margin-top:10px" onClick=${A.sairDaConta}><${Ico} n="sair"/>Sair da conta</button>
+        <button type="button" class="bt gas" style="margin-top:10px" onClick=${() => abreFolha(FolhaEditarPerfil)}><${Ico} n="lapis"/>Editar nome e foto</button>
+        <button type="button" class="bt perigo" style="margin-top:8px" onClick=${A.sairDaConta}><${Ico} n="sair"/>Sair da conta</button>
       ` : html`
-        <p>Entre com sua conta Google para ver a saudação personalizada e sincronizar ficha, treinos e peso entre seus dispositivos.</p>
+        <p>Entre com sua conta Google para personalizar nome e foto, disputar no Placar com amigos e sincronizar tudo entre dispositivos.</p>
         <div style="margin-top:10px"><${BotaoGoogle} classe="bt gas"/></div>
+        <button type="button" class="bt linha" style="margin-top:8px" onClick=${() => abreFolha(FolhaEditarPerfil)}><${Ico} n="lapis"/>Mudar nome e foto neste aparelho</button>
       `}
     </div>`}
+    <div class="placa"><h2>Peso e IMC (privado)</h2><p>Acompanhe seu peso, altura, meta e evolução no gráfico — só você vê estes dados.</p><a class="bt linha" style="margin-top:10px" href="#peso"><${Ico} n="peso"/>Abrir Peso e IMC</a></div>
     <div class="placa"><h2>Compartilhar o No Gás</h2><p>Envie o app para amigos já com o link e uma explicação do que ele faz.</p><button type="button" class="bt gas" style="margin-top:10px" onClick=${() => abreFolha(FolhaCompartilhar)}><${Ico} n="compartilhar"/>Compartilhar com amigos</button></div>
     <div class="placa"><h2>${iphone ? 'Apple Saúde e Fitness (iPhone)' : android ? 'Conexão Saúde e Fitness (Android)' : 'Saúde e Fitness (iPhone e Android)'}</h2><p>${iphone ? 'Envie seus treinos (para fechar os anéis) e seu peso ao app Saúde em 1 toque via Atalhos.' : android ? 'Exporte treinos (.tcx), histórico de peso (.csv) e abra Google Fit, Samsung Health ou Conexão Saúde.' : 'Sincronize treinos e peso com Apple Saúde (iPhone) ou Conexão Saúde / Google Fit / Samsung Health (Android).'}</p><button type="button" class="bt linha" style="margin-top:10px" onClick=${() => abreFolha(FolhaGuiaSaude)}><${Ico} n="coracao"/>Configurar sincronização</button></div>
     <div class="placa"><h2>Meta da semana</h2><${Passo} rotulo="treinos por semana" un=${A.meta() === 1 ? 'treino' : 'treinos'} min=${1} max=${7} valor=${A.meta() || null} aoMudar=${v => A.ajusta('meta', v)}/><p class="nota">${auto ? 'Segue o número de dias com ficha.' : html`<button type="button" class="bt texto" onClick=${() => A.ajusta('meta', null)}>Voltar a seguir a ficha</button>`}</p></div>

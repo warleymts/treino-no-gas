@@ -21,9 +21,10 @@ export function Hoje() {
 }
 const Ponteiro = () => A.meta() > 0 && html`<a href="#painel" class="ponteiro" aria-label="Ver painel"><${Manometro} n=${L.treinosNaSemana(E.sessoes, E.hoje)} meta=${A.meta()}/><small>na semana</small></a>`;
 
-const Saudacao = () => E.conta
-  ? html`<p class="saudacao"><${Chama} t=${16}/><span>${L.saudacao(E.conta.nome)}</span></p>`
-  : null;
+const Saudacao = () => {
+  const nome = A.nomePerfil();
+  return nome ? html`<p class="saudacao"><${Chama} t=${16}/><span>${L.saudacao(nome)}</span></p>` : null;
+};
 
 /** Card compacto no Hoje para entrar com Google sem bloquear o uso imediato */
 function ConviteGoogle() {
@@ -33,28 +34,32 @@ function ConviteGoogle() {
     <${Cano}/>
     <div class="placa faixa-google">
       <div class="faixa-google-topo">
-        <span class="txt"><b>Entre com Google</b><small>Receba saudação com seu nome e salve treinos e peso na nuvem.</small></span>
+        <span class="txt"><b>Entre com Google</b><small>Personalize nome e foto, dispute no Placar com amigos e salve tudo na nuvem.</small></span>
         <button type="button" class="so-ico" aria-label="Dispensar convite" onClick=${() => { dispensouGoogle = true; ocultar(true); }}><${Ico} n="x" t=${18}/></button>
       </div>
       <${BotaoGoogle} classe="bt linha compacto"/>
     </div>`;
 }
 
-/** Resumo rápido de Peso e IMC ligado à aba Peso */
-function ResumoPeso({ cheio }) {
-  const ultima = L.pesagensOrdenadas(E.pesagens).at(-1);
-  const valorImc = ultima ? L.imc(ultima.kg, E.corpo.alturaCm) : null;
-  const cls = L.classificaImc(valorImc);
+/** Resumo discreto do Placar semanal no Hoje (só quando há amigos na lista) */
+function ResumoPlacar({ cheio }) {
+  if (!E.conta || !E.amigos.length) return null;
+  const rank = L.rankingSemanal(A.perfisDoPlacar(), E.hoje);
+  const pos = rank.findIndex(p => p.souEu) + 1;
+  const eu = rank[pos - 1];
+  const lider = rank[0];
+  if (!eu) return null;
+  const detalhe = pos === 1 && eu.semanaDias > 0
+    ? 'Você lidera o placar desta semana!'
+    : lider && lider.semanaDias > eu.semanaDias
+      ? `Falta ${lider.semanaDias - eu.semanaDias} ${lider.semanaDias - eu.semanaDias === 1 ? 'treino' : 'treinos'} para alcançar o topo`
+      : 'Veja quem treinou nesta semana';
   return html`
     <${Cano} cheio=${cheio}/>
-    <a class="placa faixa-peso" href="#peso">
-      <${Ico} n="peso" t=${24}/>
-      <span class="txt">
-        ${ultima && cls
-          ? html`<b>${L.mostra(ultima.kg, 1)} kg · IMC ${L.mostra(valorImc, 1)}</b><small>${cls.detalhe}</small>`
-          : html`<b>Acompanhar peso e IMC</b><small>Veja se está na faixa saudável ou acima do peso</small>`}
-      </span>
-      ${cls ? html`<span class=${'selo-estado st-' + cls.estado}>${cls.rotulo}</span>` : html`<${Ico} n="segue" t=${20}/>`}
+    <a class="placa faixa-peso" href="#placar">
+      <${Ico} n="trofeu" t=${24}/>
+      <span class="txt"><b>Placar: ${pos}º de ${rank.length} nesta semana</b><small>${detalhe}</small></span>
+      <${Ico} n="segue" t=${20}/>
     </a>`;
 }
 
@@ -78,7 +83,7 @@ function Trancado() {
     <div class="placa acao"><button type="button" class="bt gas grande" disabled=${abrindo !== null} onClick=${() => checkin(hojeI)}>${abrindo !== null ? 'Abrindo o gás' : 'Fazer check-in'}</button></div>
     <${Cano} cheio=${abrindo !== null} atraso=${430}/>
     <div class=${'parede tres trancada ' + (abrindo !== null ? 'abrindo' : '')}>${d.itens.map((it, i) => html`<div key=${it.k} class="azulejo" style=${`--i:${i}`}><${Mini} id=${it.ex}/><span class="nome">${A.ex(it.ex).nome}</span></div>`)}</div>
-    <${ResumoPeso} cheio=${abrindo !== null}/>
+    <${ResumoPlacar} cheio=${abrindo !== null}/>
     <${ConviteGoogle}/>
     <${Cano} cheio=${abrindo !== null} atraso=${560} classe="fim"/>
     <div class="placa"><p class="tranca"><${Ico} n="cadeado" t=${20}/>O check-in libera a ficha.</p><button type="button" class="bt linha" onClick=${outro}>Treinar outro dia</button></div>
@@ -91,7 +96,7 @@ function Descanso({ hojeI, outro }) {
     <div class="placa titulo"><div><${Saudacao}/><p class="quando">${L.dataLonga(E.hoje)}</p><h1>Hoje é descanso</h1><p>Próximo: ${quando === 1 ? 'amanhã' : L.DIAS[prox].toLowerCase()}, ${L.nomeDoDia(d, E.meus)}.</p></div><${Ponteiro}/></div>
     <${Cano} classe="com-registro"><${Registro}/></${Cano}>
     <div class="placa acao"><button type="button" class="bt gas grande" onClick=${outro}>Treinar mesmo assim</button></div>
-    <${ResumoPeso}/>
+    <${ResumoPlacar}/>
     <${ConviteGoogle}/>
     <${Cano} classe="fim"/>
     <div class="placa"><a class="bt linha" href=${'#ficha-' + (hojeI + 1)}>Montar a ficha de ${L.DIAS[hojeI].toLowerCase()}</a></div>
@@ -221,7 +226,8 @@ export function desenhaCartaoPago({ s, rec, vol, seq, m, sem, appUrl = linkDoApp
   const linhaMeta = m > 0 ? `${sem}/${m} na semana${seq > 1 ? ` · ${seq} semanas seguidas` : ''}` : 'Treino registrado';
   ctx.fillText((rec.length ? `${linhaMeta} · ${rec.length} ${rec.length > 1 ? 'recordes' : 'recorde'}!` : linhaMeta).slice(0, 46), 254, 1242);
   ctx.fillStyle = '#ffffff'; ctx.font = '800 36px Gabarito, system-ui, sans-serif';
-  const assinatura = E.conta?.nome ? `No Gás · ${E.conta.nome.split(/\s+/)[0]}` : 'No Gás';
+  const nomeAssin = A.nomePerfil();
+  const assinatura = nomeAssin ? `No Gás · ${nomeAssin.split(/\s+/)[0]}` : 'No Gás';
   ctx.fillText(assinatura, 254, 1286);
   const host = appUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
   if (host) {
@@ -281,7 +287,7 @@ function Pago({ s }) {
     </div>
     ${feitos.map(it => { const e = A.ex(it.ex); return html`<${Cano} key=${'c' + it.k} cheio><${Boca} acesa=${L.completo(it)} parte=${it.series.length / it.alvo.series}/></${Cano}>
       <a key=${it.k} class="placa exercicio feito" href=${'#maquina-' + it.ex}><${Mini} id=${it.ex}/><span class="txt"><b>${e.nome}</b><small class="hoje-fez">${L.resumoSeries(it.series, e)}</small></span></a>`; })}
-    <${ResumoPeso} cheio/>
+    <${ResumoPlacar} cheio/>
     <${Cano} cheio classe="fim"/>
     <div class="placa"><button type="button" class="bt linha" onClick=${() => A.reabre(s)}>Reabrir treino</button><a class="bt texto" href="#painel">Ver painel</a></div>
   </section>`;
@@ -304,7 +310,7 @@ function Comeco() {
     <${Cano} classe="com-registro"><${Registro}/></${Cano}>
     <div class="placa acao"><a class="bt gas grande" href="#ficha">Montar do zero</a></div>
     <${ConviteGoogle}/>
-    <${ResumoPeso}/>
+    <${ResumoPlacar}/>
     ${mostraDicaIphone && html`<${Cano}/><div class="placa"><h2>Instalar no iPhone</h2><p class="nota" style="margin-bottom:10px">Adicione à Tela de Início para abrir como app. Entrando com Google, seus dados sincronizam entre o Safari e o app.</p><${InstalaIphone}/></div>`}
     <${Cano}/>
     <div class="placa"><h2>Ou comece por um modelo</h2><p class="nota">Depois você troca o que quiser. Vale mostrar para quem te orienta na academia.</p></div>

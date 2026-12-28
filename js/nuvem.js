@@ -1,4 +1,6 @@
 // Nuvem (Firebase Auth + Firestore Enterprise): carregamento assíncrono para nunca travar a abertura offline.
+import { geraCodigoAmigo, normalizaCodigoAmigo, resumoSocial, duracaoSessaoMin, seriesFeitas, volume, recordes } from './logica.js';
+
 export const OperationType = {
   CREATE: 'create',
   UPDATE: 'update',
@@ -13,6 +15,8 @@ let app = null;
 let auth = null;
 let db = null;
 let unsubs = [];
+let socialUnsubs = [];
+let reacaoUnsubs = new Map();
 let ouvinteStatus = null;
 let criadoEmCache = null;
 
@@ -50,6 +54,27 @@ export const emIframe = () => {
   try { return window.self !== window.top; } catch { return true; }
 };
 
+function normalizaFoto(f) {
+  if (typeof f !== 'string' || !f) return '';
+  if (/^https?:\/\//.test(f)) return f.slice(0, 2048);
+  if (/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(f) && f.length <= 32000) return f;
+  return '';
+}
+
+function normalizaAmigos(lista, meuUid = '') {
+  if (!Array.isArray(lista)) return [];
+  const vistos = new Set();
+  const out = [];
+  for (const id of lista) {
+    const s = String(id ?? '').trim();
+    if (!s || s === meuUid || s.length > 128 || vistos.has(s)) continue;
+    vistos.add(s);
+    out.push(s);
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
 function normalizaAjustes(a = {}) {
   return {
     meta: Number.isInteger(a.meta) && a.meta >= 1 && a.meta <= 7 ? a.meta : null,
@@ -78,6 +103,16 @@ function normalizaCorpo(c = {}) {
   return { alturaCm: alt, metaKg: meta };
 }
 
+function resolveNome(u, estado) {
+  const custom = String(estado.perfil?.nome ?? '').trim();
+  return (custom || String(u.displayName ?? '').trim() || 'Atleta').slice(0, 60);
+}
+
+function resolveFoto(u, estado) {
+  if (estado.perfil?.fotoCustom) return normalizaFoto(estado.perfil.foto);
+  return normalizaFoto(u.photoURL ?? '');
+}
+
 function montaUserDoc(u, estado, createdAt) {
   const agora = Date.now();
   const regs = {};
@@ -88,11 +123,13 @@ function montaUserDoc(u, estado, createdAt) {
   for (const [k, v] of Object.entries(estado.meus ?? {}).slice(0, 200)) {
     if (v && typeof v === 'object') meus[String(k).slice(0, 80)] = v;
   }
-  const foto = typeof u.photoURL === 'string' && /^https?:\/\//.test(u.photoURL) ? u.photoURL.slice(0, 2048) : '';
+  const codigoAmigo = normalizaCodigoAmigo(estado.perfil?.codigoAmigo ?? '');
   return {
     uid: u.uid,
-    displayName: String(u.displayName ?? '').slice(0, 120),
-    photoURL: foto,
+    displayName: resolveNome(u, estado),
+    photoURL: resolveFoto(u, estado),
+    codigoAmigo,
+    amigos: normalizaAmigos(estado.amigos, u.uid),
     plano: normalizaPlano(estado.plano),
     ajustes: normalizaAjustes(estado.ajustes),
     regs,
@@ -131,9 +168,75 @@ function montaPesagemDoc(uid, p) {
   };
 }
 
+function montaPerfilPublico(u, estado, metaSem, hojeIso) {
+  const res = resumoSocial(estado.sessoes, metaSem, hojeIso);
+  return {
+    uid: u.uid,
+    nome: resolveNome(u, estado),
+    foto: resolveFoto(u, estado),
+    codigo: normalizaCodigoAmigo(estado.perfil?.codigoAmigo ?? ''),
+    ...res,
+    updatedAt: Date.now(),
+  };
+}
+
+function montaPagoSocial(uid, s, sessoes, meus) {
+  const rec = recordes(s, sessoes, meus).length;
+  const vol = Math.min(200000, Math.max(0, Math.round(volume(s))));
+  const min = Math.min(360, Math.max(0, Math.round(duracaoSessaoMin(s, meus))));
+  const fimEm = Math.round(Number(s.fim || s.inicio) || Date.now());
+  return {
+    id: String(s.id).slice(0, 64),
+    uid,
+    dia: String(s.dia),
+    nome: String(s.nome ?? '').trim().slice(0, 80) || 'Treino',
+    duracaoMin: min,
+    series: Math.min(200, Math.max(0, Math.round(seriesFeitas(s)))),
+    volume: vol,
+    recordes: Math.min(40, Math.max(0, rec)),
+    fimEm,
+  };
+}
+
+function limpaOuvintesSociais() {
+  for (const u of socialUnsubs) { try { u(); } catch { /* ok */ } }
+  socialUnsubs = [];
+  for (const u of reacaoUnsubs.values()) { try { u(); } catch { /* ok */ } }
+  reacaoUnsubs.clear();
+}
+
 function limpaOuvintes() {
   for (const u of unsubs) { try { u(); } catch { /* ok */ } }
   unsubs = [];
+  limpaOuvintesSociais();
+}
+
+/** Garante um código de amigo único em /codigos/{codigo} */
+async function garanteCodigoAmigo(u, codigoAtual) {
+  const { doc, getDoc, setDoc } = fb;
+  const existente = normalizaCodigoAmigo(codigoAtual);
+  if (existente) {
+    try {
+      const ref = doc(db, 'codigos', existente);
+      const snap = await getDoc(ref);
+      if (snap.exists() && snap.data().uid === u.uid) return existente;
+      if (!snap.exists()) {
+        await setDoc(ref, { codigo: existente, uid: u.uid, createdAt: Date.now() });
+        return existente;
+      }
+    } catch { /* gera outro abaixo */ }
+  }
+  for (let i = 0; i < 6; i++) {
+    const cod = geraCodigoAmigo();
+    try {
+      const ref = doc(db, 'codigos', cod);
+      const snap = await getDoc(ref);
+      if (snap.exists()) continue;
+      await setDoc(ref, { codigo: cod, uid: u.uid, createdAt: Date.now() });
+      return cod;
+    } catch { /* tenta outro código */ }
+  }
+  return existente || '';
 }
 
 /** Inicializa Firebase de forma assíncrona a partir de firebase-applet-config.json */
@@ -177,6 +280,8 @@ export async function iniciaNuvem(callbacks) {
       nome: user.displayName || '',
       email: user.email || '',
       foto: user.photoURL || '',
+      nomeGoogle: user.displayName || '',
+      fotoGoogle: user.photoURL || '',
     };
     callbacks.aoConta(conta);
     if (primeiro) { primeiro = false; callbacks.aoPronto(conta); }
@@ -184,6 +289,7 @@ export async function iniciaNuvem(callbacks) {
     try {
       await sincronizaEntrada(user, callbacks);
       ligaTempoReal(user, callbacks);
+      await callbacks.aoPosLogin?.();
     } catch (e) {
       const info = handleFirestoreError(e, OperationType.GET, `users/${user.uid}`);
       callbacks.aoErro(info.error);
@@ -191,6 +297,18 @@ export async function iniciaNuvem(callbacks) {
   });
 
   return true;
+}
+
+function extraiPerfilDaNuvem(d, user) {
+  const fotoNuvem = typeof d.photoURL === 'string' ? d.photoURL : '';
+  const fotoGoogle = user.photoURL || '';
+  const fotoCustom = fotoNuvem !== fotoGoogle;
+  return {
+    nome: typeof d.displayName === 'string' && d.displayName.trim() ? d.displayName.trim() : '',
+    foto: fotoCustom ? fotoNuvem : '',
+    fotoCustom,
+    codigoAmigo: normalizaCodigoAmigo(d.codigoAmigo ?? ''),
+  };
 }
 
 async function sincronizaEntrada(user, callbacks) {
@@ -212,16 +330,26 @@ async function sincronizaEntrada(user, callbacks) {
 
   if (!userSnap.exists()) {
     criadoEmCache = Date.now();
-    await setDoc(userRef, montaUserDoc(user, local, criadoEmCache));
+    const cod = await garanteCodigoAmigo(user, local.perfil?.codigoAmigo);
+    const perfil = { ...(local.perfil ?? {}), codigoAmigo: cod };
+    const amigos = normalizaAmigos(local.amigos, user.uid);
+    const inicial = { ...local, perfil, amigos };
+    await setDoc(userRef, montaUserDoc(user, inicial, criadoEmCache));
+    callbacks.aplicaConfig({ perfil, amigos });
   } else {
     const d = userSnap.data();
     criadoEmCache = d.createdAt || Date.now();
+    const cod = await garanteCodigoAmigo(user, d.codigoAmigo || local.perfil?.codigoAmigo);
+    const perfilNuvem = { ...extraiPerfilDaNuvem(d, user), codigoAmigo: cod };
+    const amigosMesclados = normalizaAmigos([...(d.amigos ?? []), ...(local.amigos ?? [])], user.uid);
     const nuvemTemPlano = d.plano?.dias?.some(x => x.itens?.length);
     const localTemPlano = local.plano?.dias?.some(x => x.itens?.length);
     const precisaSubir = (!nuvemTemPlano && localTemPlano)
       || (!d.perfilCorpo?.alturaCm && local.corpo?.alturaCm)
       || (Object.keys(d.regs ?? {}).length === 0 && Object.keys(local.regs ?? {}).length > 0)
-      || (Object.keys(d.meus ?? {}).length === 0 && Object.keys(local.meus ?? {}).length > 0);
+      || (Object.keys(d.meus ?? {}).length === 0 && Object.keys(local.meus ?? {}).length > 0)
+      || (d.codigoAmigo !== cod)
+      || (amigosMesclados.length !== (d.amigos ?? []).length);
     if (precisaSubir) {
       const mesclado = {
         plano: nuvemTemPlano ? d.plano : local.plano,
@@ -232,6 +360,8 @@ async function sincronizaEntrada(user, callbacks) {
           alturaCm: d.perfilCorpo?.alturaCm ?? local.corpo?.alturaCm ?? null,
           metaKg: d.perfilCorpo?.metaKg ?? local.corpo?.metaKg ?? null,
         },
+        perfil: perfilNuvem,
+        amigos: amigosMesclados,
       };
       await setDoc(userRef, montaUserDoc(user, mesclado, criadoEmCache));
       callbacks.aplicaConfig(mesclado);
@@ -242,6 +372,8 @@ async function sincronizaEntrada(user, callbacks) {
         regs: d.regs,
         meus: d.meus,
         corpo: d.perfilCorpo,
+        perfil: perfilNuvem,
+        amigos: amigosMesclados,
       });
     }
   }
@@ -289,6 +421,8 @@ function ligaTempoReal(user, callbacks) {
       regs: d.regs,
       meus: d.meus,
       corpo: d.perfilCorpo,
+      perfil: extraiPerfilDaNuvem(d, user),
+      amigos: normalizaAmigos(d.amigos, user.uid),
     });
     callbacks.aoEstado('sincronizado');
   }, err => {
@@ -388,6 +522,7 @@ export async function apagaSessaoNuvem(id) {
   const path = `users/${u.uid}/sessoes/${id}`;
   try {
     await fb.deleteDoc(fb.doc(db, 'users', u.uid, 'sessoes', id));
+    try { await fb.deleteDoc(fb.doc(db, 'perfis', u.uid, 'pagos', id)); } catch { /* ok */ }
     ouvinteStatus?.aoEstado('sincronizado');
   } catch (e) {
     const info = handleFirestoreError(e, OperationType.DELETE, path);
@@ -446,5 +581,110 @@ export async function substituiTudoNuvem(estado) {
   } catch (e) {
     const info = handleFirestoreError(e, OperationType.WRITE, `users/${u.uid}`);
     ouvinteStatus?.aoErro(info.error);
+  }
+}
+
+/* ---------- Placar social: perfil público, mural "Tá pago!" e reações 🔥 ---------- */
+export async function publicaSocialNuvem(estado, metaSem, hojeIso) {
+  const u = auth?.currentUser;
+  if (!db || !fb || !u) return;
+  try {
+    const perfilDoc = montaPerfilPublico(u, estado, metaSem, hojeIso);
+    await fb.setDoc(fb.doc(db, 'perfis', u.uid), perfilDoc);
+    // Mantém os últimos 5 treinos concluídos em /perfis/{uid}/pagos para o mural dos amigos
+    const concluidas = [...(estado.sessoes ?? [])]
+      .filter(s => s && (s.fim != null || s.manual))
+      .sort((a, b) => (b.fim || b.inicio || 0) - (a.fim || a.inicio || 0))
+      .slice(0, 5);
+    const manterIds = new Set(concluidas.map(s => s.id));
+    const pagosCol = fb.collection(db, 'perfis', u.uid, 'pagos');
+    const antigos = await fb.getDocs(pagosCol);
+    const batch = fb.writeBatch(db);
+    for (const s of concluidas) {
+      batch.set(fb.doc(db, 'perfis', u.uid, 'pagos', s.id), montaPagoSocial(u.uid, s, estado.sessoes, estado.meus));
+    }
+    for (const d of antigos.docs) {
+      if (!manterIds.has(d.id)) batch.delete(d.ref);
+    }
+    await batch.commit();
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `perfis/${u.uid}`);
+  }
+}
+
+/** Resolve um código curto (ex.: GAS-7K2MP) para o UID e perfil do amigo */
+export async function buscaAmigoPorCodigo(codigoBruto) {
+  const u = auth?.currentUser;
+  if (!db || !fb || !u) return { erro: 'Entre com sua conta Google primeiro.' };
+  const cod = normalizaCodigoAmigo(codigoBruto);
+  if (!cod) return { erro: 'Código inválido. Use o formato GAS-XXXXX.' };
+  try {
+    const snap = await fb.getDoc(fb.doc(db, 'codigos', cod));
+    if (!snap.exists()) return { erro: `Não achei ninguém com o código ${cod}.` };
+    const friendUid = snap.data().uid;
+    if (friendUid === u.uid) return { erro: 'Esse é o seu próprio código!' };
+    const pSnap = await fb.getDoc(fb.doc(db, 'perfis', friendUid));
+    return { ok: true, uid: friendUid, perfil: pSnap.exists() ? pSnap.data() : { uid: friendUid, nome: 'Amigo', foto: '', codigo: cod } };
+  } catch (e) {
+    handleFirestoreError(e, OperationType.GET, `codigos/${cod}`);
+    return { erro: 'Não consegui buscar esse código agora. Tente de novo.' };
+  }
+}
+
+/** Assina em tempo real o placar, o mural "Tá pago!" e as reações 🔥 de você + sua lista de amigos */
+export function assinaSocialNuvem(uids, { aoPerfil, aoPagosUsuario, aoReacoes }) {
+  limpaOuvintesSociais();
+  const u = auth?.currentUser;
+  if (!db || !fb || !u) return;
+  const lista = [...new Set([u.uid, ...normalizaAmigos(uids, u.uid)])];
+  const { doc, collection, onSnapshot } = fb;
+
+  for (const uid of lista) {
+    socialUnsubs.push(onSnapshot(doc(db, 'perfis', uid), snap => {
+      if (snap.exists()) aoPerfil(uid, snap.data());
+    }, () => { /* amigo ainda sem perfil publicado */ }));
+
+    socialUnsubs.push(onSnapshot(collection(db, 'perfis', uid, 'pagos'), snap => {
+      const docs = snap.docs.map(d => d.data());
+      aoPagosUsuario(uid, docs);
+      const chavesAtuais = new Set(docs.map(p => `${uid}/${p.id}`));
+      for (const [k, unsub] of reacaoUnsubs.entries()) {
+        if (k.startsWith(uid + '/') && !chavesAtuais.has(k)) {
+          try { unsub(); } catch { /* ok */ }
+          reacaoUnsubs.delete(k);
+        }
+      }
+      for (const p of docs) {
+        const chave = `${uid}/${p.id}`;
+        if (reacaoUnsubs.has(chave)) continue;
+        const unsub = onSnapshot(collection(db, 'perfis', uid, 'pagos', p.id, 'reacoes'), rSnap => {
+          aoReacoes(chave, rSnap.docs.map(d => d.data()));
+        }, () => {});
+        reacaoUnsubs.set(chave, unsub);
+      }
+    }, () => {}));
+  }
+}
+
+/** Alterna sua reação 🔥 ("Dar gás") em um treino concluído */
+export async function alternaReacaoNuvem({ ownerUid, sessaoId, jaDeu, meuNome }) {
+  const u = auth?.currentUser;
+  if (!db || !fb || !u) return false;
+  const ref = fb.doc(db, 'perfis', ownerUid, 'pagos', sessaoId, 'reacoes', u.uid);
+  try {
+    if (jaDeu) {
+      await fb.deleteDoc(ref);
+    } else {
+      await fb.setDoc(ref, {
+        uid: u.uid,
+        nome: String(meuNome || u.displayName || 'Amigo').trim().slice(0, 60) || 'Amigo',
+        tipo: 'gas',
+        em: Date.now(),
+      });
+    }
+    return true;
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `perfis/${ownerUid}/pagos/${sessaoId}/reacoes/${u.uid}`);
+    return false;
   }
 }
