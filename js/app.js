@@ -81,7 +81,13 @@ async function semInternet() {
   } catch (e) { console.warn('Sem modo offline:', e); }
 }
 
-navigator.serviceWorker?.addEventListener('message', ev => { if (ev.data === 'versao-nova') avisa('Tem versão nova do app', { nome: 'Atualizar', faz: () => location.reload() }); });
+navigator.serviceWorker?.addEventListener('message', ev => {
+  if (ev.data === 'versao-nova') avisa('Tem versão nova do app', { nome: 'Atualizar', faz: () => location.reload() });
+  if (ev.data?.tipo === 'abre-rota' && typeof ev.data.url === 'string') {
+    const limpa = ev.data.url.replace(/^.*#/, '').split('?')[0] || 'hoje';
+    trocaRota(limpa);
+  }
+});
 document.addEventListener('touchstart', () => {}, { passive: true });
 document.addEventListener('pointerdown', () => { if (E.ajustes.som) destravaSom(); }, { passive: true });
 document.addEventListener('click', ev => {

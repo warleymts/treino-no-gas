@@ -2,17 +2,20 @@
 import * as db from './db.js';
 import * as L from './logica.js';
 import * as N from './nuvem.js';
+import * as NOTIF from './notificacoes.js';
 import { EXERCICIOS } from './dados/exercicios.js';
 
 const PADRAO = { meta: null, som: true, vibra: true, tela: true, tema: 'auto', instalarVisto: false };
 const CORPO_PADRAO = { alturaCm: null, metaKg: null };
 const PERFIL_PADRAO = { nome: '', foto: '', fotoCustom: false, codigoAmigo: '' };
+const NOTIFS_PADRAO = { amigos: true, descanso: true, lembrete: { ativo: false, hora: '18:00', dias: [] }, bannerDispensado: false };
 
 export const E = {
   pronto: false, guarda: true, hoje: L.iso(new Date()),
   plano: L.fichaVazia(), ajustes: { ...PADRAO }, regs: {}, meus: {}, sessoes: [], fotos: new Map(),
   corpo: { ...CORPO_PADRAO }, pesagens: [],
   perfil: { ...PERFIL_PADRAO }, amigos: [], bloqueados: [],
+  notifs: { ...NOTIFS_PADRAO, lembrete: { ...NOTIFS_PADRAO.lembrete } },
   conta: null,
   nuvem: { ativo: false, estado: 'desconectado', erro: '', bloqueadoPopup: false },
   social: { perfis: {}, pagosPorUid: {}, reacoes: {}, convitePendente: null },
@@ -135,10 +138,10 @@ function reiniciaAssinaturaSocial() {
 export async function carrega() {
   E.guarda = await db.abre();
   try {
-    const [plano, ajustes, regs, meus, descanso, corpo, pesagens, perfil, amigos, bloqueados, sessoes, fotos] = await Promise.all([
+    const [plano, ajustes, regs, meus, descanso, corpo, pesagens, perfil, amigos, bloqueados, notifs, sessoes, fotos] = await Promise.all([
       db.le('kv', 'plano'), db.le('kv', 'ajustes'), db.le('kv', 'regs'), db.le('kv', 'meus'),
       db.le('kv', 'descanso'), db.le('kv', 'corpo'), db.le('kv', 'pesagens'),
-      db.le('kv', 'perfil'), db.le('kv', 'amigos'), db.le('kv', 'bloqueados'),
+      db.le('kv', 'perfil'), db.le('kv', 'amigos'), db.le('kv', 'bloqueados'), db.le('kv', 'notifs'),
       db.todos('sessoes'), db.chaves('fotos'),
     ]);
     if (plano) E.plano = plano;
@@ -149,12 +152,86 @@ export async function carrega() {
     E.perfil = { ...PERFIL_PADRAO, ...perfil };
     E.amigos = Array.isArray(amigos) ? amigos : [];
     E.bloqueados = Array.isArray(bloqueados) ? bloqueados : [];
+    E.notifs = {
+      ...NOTIFS_PADRAO,
+      ...(notifs && typeof notifs === 'object' ? notifs : {}),
+      lembrete: { ...NOTIFS_PADRAO.lembrete, ...(notifs?.lembrete && typeof notifs.lembrete === 'object' ? notifs.lembrete : {}) },
+    };
     E.sessoes = sessoes ?? [];
     E.fotos = new Map((fotos ?? []).map(k => [k, null]));
     if (descanso && Date.now() - descanso.ate < 6e5) E.descanso = descanso;
   } catch (e) { falhou(e); }
   E.pronto = true;
   viraDia();
+  sincronizaNotificacoes();
+}
+
+/* ---------- notificações push e lembrete de treino ---------- */
+export function diasLembreteEfetivos() {
+  const custom = E.notifs.lembrete?.dias;
+  if (Array.isArray(custom) && custom.length) return custom;
+  const daFicha = E.plano.dias.map((d, i) => (d.itens.length ? i : -1)).filter(i => i >= 0);
+  return daFicha.length ? daFicha : [0, 2, 4];
+}
+
+function payloadNotifs() {
+  return {
+    prefs: {
+      amigos: E.notifs.amigos !== false,
+      descanso: E.notifs.descanso !== false,
+      lembrete: Boolean(E.notifs.lembrete?.ativo),
+    },
+    lembrete: {
+      ativo: Boolean(E.notifs.lembrete?.ativo),
+      hora: E.notifs.lembrete?.hora || '18:00',
+      dias: diasLembreteEfetivos(),
+      tzOffsetMin: new Date().getTimezoneOffset(),
+    },
+  };
+}
+
+export function sincronizaNotificacoes() {
+  NOTIF.sincronizaEstadoPush({ ...payloadNotifs(), logado: Boolean(E.conta) });
+}
+
+export async function ativarNotificacoes() {
+  const r = await NOTIF.ativarPush({ ...payloadNotifs(), logado: Boolean(E.conta) });
+  if (r.ok) {
+    E.notifs.bannerDispensado = false;
+    db.grava('kv', E.notifs, 'notifs').catch(falhou);
+    avisa('Notificações ativadas neste aparelho!');
+  } else if (r.erro) {
+    avisa(r.erro);
+  }
+  muda();
+  return r;
+}
+
+export async function desativarNotificacoes() {
+  await NOTIF.desativarPush();
+  avisa('Notificações desativadas neste aparelho');
+  muda();
+}
+
+export async function testarNotificacoes() {
+  const r = await NOTIF.testarPush();
+  if (r.ok) avisa('Notificação de teste enviada!');
+  else avisa(r.erro || 'Não consegui enviar o teste agora.');
+  return r;
+}
+
+export function mudaNotif(patch) {
+  E.notifs = { ...E.notifs, ...patch };
+  db.grava('kv', E.notifs, 'notifs').catch(falhou);
+  NOTIF.atualizaPreferenciasPush(payloadNotifs());
+  muda();
+}
+
+export function mudaLembrete(patch) {
+  E.notifs = { ...E.notifs, lembrete: { ...E.notifs.lembrete, ...patch } };
+  db.grava('kv', E.notifs, 'notifs').catch(falhou);
+  NOTIF.atualizaPreferenciasPush(payloadNotifs());
+  muda();
 }
 
 /** Inicia conexão com Firebase Auth / Firestore sem travar o uso offline */
@@ -244,6 +321,7 @@ export function iniciaConta(aoTema) {
           await adicionaAmigoPorCodigo(pend);
         }
         reiniciaAssinaturaSocial();
+        sincronizaNotificacoes();
       },
       aoChegadas: lista => { processaChegadas(lista); },
     }).then(ok => {
@@ -345,6 +423,7 @@ export async function adicionaAmigoPorCodigo(codigoBruto) {
   }
   // Envia handshake em mão dupla (também reconecta caso o amigo já estivesse só de um lado)
   const notificou = await N.enviaChegadaAmigo({ targetUid: r.uid, codigo: cod, meuNome: nomePerfil() });
+  if (notificou) NOTIF.notificaEventoSocial('chegada', { targetUid: r.uid });
   if (E.amigos.includes(r.uid)) {
     await salvaConfigAgora();
     avisa(notificou
@@ -440,7 +519,7 @@ export function muralPagos() {
   return todos.sort((a, b) => (b.fimEm || 0) - (a.fimEm || 0)).slice(0, 20);
 }
 
-export async function alternaReacaoGas(ownerUid, sessaoId) {
+export async function alternaReacaoGas(ownerUid, sessaoId, treinoNome = '') {
   if (!E.conta) return false;
   const chave = `${ownerUid}/${sessaoId}`;
   const atual = E.social.reacoes[chave] ?? [];
@@ -454,6 +533,8 @@ export async function alternaReacaoGas(ownerUid, sessaoId) {
   if (!ok) {
     E.social.reacoes[chave] = atual;
     muda();
+  } else if (!jaDeu && ownerUid !== E.conta.uid) {
+    NOTIF.notificaEventoSocial('gas', { targetUid: ownerUid, treinoNome });
   }
   return !jaDeu;
 }
@@ -543,7 +624,19 @@ export function apagaSessao(s, texto) {
   paraDescanso();
   avisa(texto, { nome: 'Desfazer', faz() { E.sessoes.push(s); guardaSessao(s); agendaSocialNuvem(); muda(); } });
 }
-export function conclui(s) { s.fim = Date.now(); guardaSessao(s); agendaSocialNuvem(); paraDescanso(); }
+export function conclui(s) {
+  s.fim = Date.now();
+  guardaSessao(s);
+  agendaSocialNuvem();
+  paraDescanso();
+  if (E.conta && E.amigos.length) {
+    NOTIF.notificaEventoSocial('pago', {
+      treinoNome: s.nome || 'Treino',
+      duracaoMin: L.duracaoSessaoMin(s, E.meus),
+      recordes: L.recordes(s, E.sessoes, E.meus).length,
+    });
+  }
+}
 export function reabre(s) { s.fim = null; guardaSessao(s); agendaSocialNuvem(); muda(); }
 export function registraDia(dia, diaFicha = null) {
   const idx = diaFicha ?? L.diaDaSemana(dia);
@@ -569,7 +662,7 @@ export function fazSerie(s, it, v, ultimaDoTreino, comDescanso = true) {
   guardaSessao(s);
   if (s.fim != null) agendaSocialNuvem();
   if (comDescanso) {
-    if (it.alvo.desc > 0 && !ultimaDoTreino) comecaDescanso(it.alvo.desc); else paraDescanso();
+    if (it.alvo.desc > 0 && !ultimaDoTreino) comecaDescanso(it.alvo.desc, ex(it.ex).nome); else paraDescanso();
   } else {
     muda();
   }
@@ -596,12 +689,31 @@ export function tiraDoTreino(s, it) {
 }
 
 /* ---------- descanso e tempo parado ---------- */
-export function comecaDescanso(seg) { E.descanso = { ate: Date.now() + seg * 1000, total: seg, tocou: false }; guardaKV('descanso', false); muda(); }
+export function comecaDescanso(seg, exercicio = '') {
+  const pushId = NOTIF.agendaPushDescanso({ seg, exercicio, ativo: E.notifs.descanso !== false });
+  E.descanso = { ate: Date.now() + seg * 1000, total: seg, tocou: false, ex: exercicio, pushId };
+  guardaKV('descanso', false);
+  muda();
+}
 export function mexeDescanso(d) {
   const r = E.descanso; if (!r) return;
-  r.ate = Math.max(Date.now(), r.ate + d * 1000); r.total = Math.max(r.total, (r.ate - Date.now()) / 1000); r.tocou = false; guardaKV('descanso', false); muda();
+  r.ate = Math.max(Date.now(), r.ate + d * 1000);
+  r.total = Math.max(r.total, (r.ate - Date.now()) / 1000);
+  r.tocou = false;
+  const faltaSeg = Math.ceil((r.ate - Date.now()) / 1000);
+  if (faltaSeg >= 3) r.pushId = NOTIF.agendaPushDescanso({ seg: faltaSeg, exercicio: r.ex || '', ativo: E.notifs.descanso !== false });
+  else { NOTIF.cancelaPushDescanso(r.pushId); r.pushId = ''; }
+  guardaKV('descanso', false);
+  muda();
 }
-export function paraDescanso() { if (E.descanso) { E.descanso = null; guardaKV('descanso', false); } muda(); }
+export function paraDescanso() {
+  if (E.descanso) {
+    NOTIF.cancelaPushDescanso(E.descanso.pushId);
+    E.descanso = null;
+    guardaKV('descanso', false);
+  }
+  muda();
+}
 
 /* ---------- ficha ---------- */
 export const guardaPlano = () => { guardaKV('plano'); agendaSocialNuvem(); pedeGuardar(); muda(); };

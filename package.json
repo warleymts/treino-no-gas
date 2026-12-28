@@ -18,5 +18,9 @@
   "bugs": {
     "url": "https://github.com/warleymts/treino-no-gas/issues"
   },
-  "homepage": "https://github.com/warleymts/treino-no-gas#readme"
+  "homepage": "https://github.com/warleymts/treino-no-gas#readme",
+  "dependencies": {
+    "firebase-admin": "^14.7.0",
+    "web-push": "^4.0.0"
+  }
 }

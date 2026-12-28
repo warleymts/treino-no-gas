@@ -54,10 +54,45 @@ self.addEventListener('activate', ev => ev.waitUntil(self.clients.claim()));
 self.addEventListener('message', ev => { if (Array.isArray(ev.data?.guarda)) ev.waitUntil(guarda(ev.data.guarda)); });
 self.addEventListener('fetch', ev => {
   const { request: r } = ev, u = new URL(r.url);
-  if (r.method !== 'GET' || !r.url.startsWith(self.registration.scope)) return;
+  if (r.method !== 'GET' || !r.url.startsWith(self.registration.scope) || u.pathname.startsWith('/api/')) return;
   if (r.mode === 'navigate') {
     ev.respondWith(caches.open(APP).then(c => c.match(url('./'))).then(x => x ?? fetch(r)));
     ev.waitUntil(confere());
   } else if (u.pathname.includes('/desenhos/')) ev.respondWith(desenho(r));
   else ev.respondWith(caches.open(APP).then(c => c.match(r, { ignoreSearch: true })).then(x => x ?? fetch(r)));
+});
+
+self.addEventListener('push', ev => {
+  let d = {};
+  try { d = ev.data ? ev.data.json() : {}; } catch { d = { body: ev.data?.text?.() || '' }; }
+  const titulo = d.title || 'No Gás';
+  const opcoes = {
+    body: d.body || 'Nova atualização no No Gás.',
+    icon: url('icones/icone-192.png'),
+    badge: url('icones/icone-192.png'),
+    tag: d.tag || 'no-gas',
+    renotify: Boolean(d.renotify),
+    vibrate: [120, 60, 120],
+    data: { url: d.url || '#hoje' },
+  };
+  ev.waitUntil(self.registration.showNotification(titulo, opcoes));
+});
+
+self.addEventListener('notificationclick', ev => {
+  ev.notification.close();
+  const destino = String(ev.notification.data?.url || '#hoje');
+  const alvoUrl = destino.startsWith('http')
+    ? destino
+    : url('./') + (destino.startsWith('#') ? destino : '#' + destino);
+  ev.waitUntil((async () => {
+    const clientes = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of clientes) {
+      if (c.url.startsWith(self.registration.scope)) {
+        try { await c.focus(); } catch { /* ok */ }
+        c.postMessage({ tipo: 'abre-rota', url: destino });
+        return;
+      }
+    }
+    await self.clients.openWindow(alvoUrl);
+  })());
 });

@@ -1,9 +1,10 @@
 // Placar entre amigos: Placar da semana ("Quem tá no gás?"), Campeão do mês (pódio), Mural "Tá pago!" com 🔥 e lista personalizada de amigos.
-import { html, useState } from '../vendor/preact-htm.js';
+import { html, useState, useEffect } from '../vendor/preact-htm.js';
 import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha } from '../nav.js';
 import { somUi, toque, instalado, iphone } from '../aparelho.js';
+import { PUSH, assinaPush, suportaPush, precisaInstalarNoIphone } from '../notificacoes.js';
 import { Folha, Ico, Chama, Avatar, BotaoGoogle, FolhaEditarPerfil, linkDoApp, copiaTexto } from '../pecas.js';
 const { E } = A;
 
@@ -13,6 +14,9 @@ const MES_CURTO = isoMes => {
 };
 
 export function Placar() {
+  const [, batePush] = useState(0);
+  useEffect(() => assinaPush(() => batePush(x => x + 1)), []);
+
   const u = E.conta;
   if (!u) return html`<${PlacarDesconectado}/>`;
 
@@ -25,6 +29,7 @@ export function Placar() {
   const euSem = semanal.find(p => p.souEu);
   const nomeMes = MES_CURTO(mensal.mesAtual);
   const nomeMesAnt = MES_CURTO(mensal.mesAnterior);
+  const mostraBannerPush = !PUSH.inscrito && !E.notifs.bannerDispensado && (suportaPush() || precisaInstalarNoIphone());
 
   const compartilharConvite = async () => {
     if (!cod) return;
@@ -39,7 +44,7 @@ export function Placar() {
 
   const reage = async item => {
     toque();
-    const ativou = await A.alternaReacaoGas(item.ownerUid, item.id);
+    const ativou = await A.alternaReacaoGas(item.ownerUid, item.id, item.nome);
     somUi(ativou ? 'gas' : 'clique');
   };
 
@@ -78,6 +83,18 @@ export function Placar() {
       </div>
       ${E.amigos.length > 0 && html`<button type="button" class="bt texto compacto" style="margin-top:4px" onClick=${() => abreFolha(FolhaListaAmigos)}>Gerenciar minha lista (${E.amigos.length})</button>`}
     </div>
+
+    ${mostraBannerPush && html`<div class="notif-banner">
+      <${Ico} n="sino" t=${22}/>
+      <div class="txt">
+        <b>Ative notificações do Placar</b>
+        <small>${precisaInstalarNoIphone() ? 'No iPhone, salve na Tela de Início para receber 🔥 e treinos pagos.' : 'Receba aviso quando um amigo mandar 🔥 ou pagar o treino.'}</small>
+      </div>
+      <div class="acoes">
+        ${!precisaInstalarNoIphone() && html`<button type="button" class="bt gas" disabled=${PUSH.ocupado} onClick=${async () => { const r = await A.ativarNotificacoes(); somUi(r.ok ? 'salva' : 'apaga'); }}>${PUSH.ocupado ? '…' : 'Ativar'}</button>`}
+        <button type="button" class="so-ico" aria-label="Dispensar aviso de notificações" onClick=${() => A.mudaNotif({ bannerDispensado: true })}><${Ico} n="x" t=${18}/></button>
+      </div>
+    </div>`}
 
     ${!E.amigos.length && html`<div class="placa placar-vazio">
       <h2>Monte sua turma de treino</h2>

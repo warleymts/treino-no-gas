@@ -5,7 +5,9 @@
 venv/
 __pycache__/
 *.pyc
-node_modules/
+node_modules/.cache/
+*.map
+*.d.ts
 testes/
 .cache/
 .turbo/

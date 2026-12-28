@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
+import { trataApiPush } from './push-servidor.mjs';
 
 const RAIZ = resolve(new URL('.', import.meta.url).pathname);
 const PORTA = Number(process.env.PORT) || 8080;
@@ -22,7 +23,7 @@ const TIPOS = {
 
 const BLOQUEADOS = [
   /^\/\./,
-  /^\/server\.mjs$/,
+  /^\/(server|push-servidor)\.mjs$/,
   /^\/package(-lock)?\.json$/,
   /^\/firestore\.rules$/,
   /^\/firebase-blueprint\.json$/,
@@ -41,17 +42,22 @@ function cacheHeader(pathname) {
 }
 
 const server = createServer(async (req, res) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8' });
-    res.end('Method Not Allowed');
-    return;
-  }
-
   let pathname;
   try {
     pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   } catch {
     res.writeHead(400); res.end('Bad Request'); return;
+  }
+
+  if (pathname.startsWith('/api/push/')) {
+    await trataApiPush(req, res, pathname);
+    return;
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('Method Not Allowed');
+    return;
   }
 
   if (pathname === '/healthz') {

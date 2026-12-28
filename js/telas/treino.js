@@ -4,6 +4,7 @@ import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha, vai, voltar, trocaRota } from '../nav.js';
 import { destravaSom, toque, toca, somUi } from '../aparelho.js';
+import { notificaLocalDescanso } from '../notificacoes.js';
 import { Folha, Ico, Mini, Boneco, EspacoFoto, Passo, FolhaAnilhas } from '../pecas.js';
 import { Escolher } from './escolher.js';
 import { proximo } from './hoje.js';
@@ -14,7 +15,14 @@ export function Descanso() {
   const [, bate] = useState(0), r = E.descanso;
   useEffect(() => {
     if (!r) return;
-    const t = setInterval(() => { if (!r.tocou && Date.now() >= r.ate) { r.tocou = true; if (Date.now() - r.ate < 3000) toca(); } bate(x => x + 1); }, 200);
+    const t = setInterval(() => {
+      if (!r.tocou && Date.now() >= r.ate) {
+        r.tocou = true;
+        if (Date.now() - r.ate < 3000) toca();
+        if (E.notifs?.descanso !== false) notificaLocalDescanso(r.ex || '');
+      }
+      bate(x => x + 1);
+    }, 200);
     return () => clearInterval(t);
   }, [r]);
   if (!r) return null;

@@ -1,10 +1,100 @@
 import { html, useState, useEffect } from '../vendor/preact-htm.js';
 import * as A from '../estado.js';
+import * as L from '../logica.js';
 import { abreFolha, voltar, trocaRota } from '../nav.js';
 import { iphone, android, instalado, convite, instala, temVibra, temTela, aplicaTema, guardados, somUi, DESENHOS } from '../aparelho.js';
-import { Ico, Passo, Opcoes, Chave, Avatar, BotaoGoogle, FolhaEditarPerfil, FolhaCompartilhar, FolhaGuiaSaude, confirma, Folha } from '../pecas.js';
+import { PUSH, assinaPush, suportaPush, precisaInstalarNoIphone } from '../notificacoes.js';
+import { Ico, Passo, Opcoes, Chave, Avatar, BotaoGoogle, FolhaEditarPerfil, FolhaCompartilhar, FolhaGuiaSaude, linkDoApp, confirma, Folha } from '../pecas.js';
 import { InstalaIphone } from './hoje.js';
 const { E } = A;
+
+function CartaoNotificacoes() {
+  const [, bate] = useState(0);
+  useEffect(() => assinaPush(() => bate(x => x + 1)), []);
+
+  const precisaInstalar = precisaInstalarNoIphone();
+  const podePush = suportaPush();
+  const inscrito = PUSH.inscrito;
+  const bloqueado = PUSH.permissao === 'denied';
+  const dias = A.diasLembreteEfetivos();
+  const lemb = E.notifs.lembrete;
+
+  const ativa = async () => {
+    const r = await A.ativarNotificacoes();
+    somUi(r.ok ? 'salva' : 'apaga');
+  };
+  const desativa = async () => {
+    await A.desativarNotificacoes();
+    somUi('desliga');
+  };
+  const testa = async () => {
+    const r = await A.testarNotificacoes();
+    somUi(r.ok ? 'salva' : 'apaga');
+  };
+  const alternaDia = idx => {
+    const atual = new Set(dias);
+    if (atual.has(idx)) { if (atual.size > 1) atual.delete(idx); }
+    else atual.add(idx);
+    somUi('clique');
+    A.mudaLembrete({ dias: [...atual].sort() });
+  };
+  const salvaCalendario = () => {
+    somUi('salva');
+    const ics = L.geraIcsLembrete({ hora: lemb.hora, dias, url: linkDoApp(), hojeIso: E.hoje });
+    const arq = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const u = URL.createObjectURL(arq);
+    const a = document.createElement('a');
+    a.href = u;
+    a.download = 'lembrete-treino-no-gas.ics';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(u), 3e4);
+    A.mudaLembrete({ ativo: true });
+    A.avisa(iphone ? 'Toque em “Adicionar tudo” para salvar no Calendário do iPhone!' : 'Arquivo de lembrete salvo! Abra para adicionar ao Calendário.');
+  };
+
+  return html`<div class="placa">
+    <h2>Notificações</h2>
+    <p class="nota">Receba avisos com a tela bloqueada quando amigos interagirem no Placar ou quando seu descanso zerar.</p>
+
+    <div class="notif-bloco">
+      ${precisaInstalar ? html`
+        <p class="selo-estado st-aviso"><${Ico} n="sino" t=${18}/><span>No iPhone: instale na Tela de Início primeiro</span></p>
+        <p class="nota">A Apple só libera notificações com tela bloqueada para apps salvos na Tela de Início (Compartilhar → Adicionar à Tela de Início).</p>
+      ` : !podePush ? html`
+        <p class="selo-estado st-aviso"><${Ico} n="sino" t=${18}/><span>Push indisponível neste navegador</span></p>
+      ` : inscrito ? html`
+        <p class="selo-estado st-ok"><${Ico} n="sino" t=${18}/><span>Ativas neste aparelho</span></p>
+        <div class="linha-bt">
+          <button type="button" class="bt gas compacto" disabled=${PUSH.ocupado} onClick=${testa}><${Ico} n="sino" t=${18}/>Enviar teste</button>
+          <button type="button" class="bt linha compacto" disabled=${PUSH.ocupado} onClick=${desativa}>Desativar</button>
+        </div>
+      ` : html`
+        <p class=${'selo-estado ' + (bloqueado ? 'st-perigo' : 'st-neutro')}><${Ico} n="sino" t=${18}/><span>${bloqueado ? 'Bloqueadas neste navegador' : 'Desativadas neste aparelho'}</span></p>
+        ${!E.conta && html`<p class="nota">Entre com sua conta Google acima para vincular o push à sua conta.</p>`}
+        <button type="button" class="bt gas" disabled=${PUSH.ocupado || !E.conta} onClick=${ativa}>
+          <${Ico} n="sino" t=${20}/>${PUSH.ocupado ? 'Ativando…' : 'Ativar notificações push'}
+        </button>
+      `}
+      ${PUSH.erro && html`<p class="erro" role="alert">${PUSH.erro}</p>`}
+    </div>
+
+    <${Chave} rotulo="Placar e amigos" nota="🔥 Dar gás, treino pago pelos amigos e novos amigos" ligado=${E.notifs.amigos} aoMudar=${v => A.mudaNotif({ amigos: v })}/>
+    <${Chave} rotulo="Fim do descanso" nota="Avisa quando o cronômetro zera, mesmo fora do app" ligado=${E.notifs.descanso} aoMudar=${v => A.mudaNotif({ descanso: v })}/>
+    <${Chave} rotulo="Lembrete de treino" nota="No horário e dias da sua ficha" ligado=${lemb.ativo} aoMudar=${v => A.mudaLembrete({ ativo: v })}/>
+
+    ${lemb.ativo && html`<div class="lembrete-box">
+      <div class="lembrete-linha">
+        <label for="hora-lembrete">Horário do treino</label>
+        <input id="hora-lembrete" type="time" value=${lemb.hora} onInput=${ev => A.mudaLembrete({ hora: ev.target.value })}/>
+      </div>
+      <div class="dias-lembrete" role="group" aria-label="Dias do lembrete">
+        ${L.DIAS_CURTOS.map((d, idx) => html`<button key=${idx} type="button" class=${'dia-pill' + (dias.includes(idx) ? ' ativo' : '')} aria-pressed=${dias.includes(idx)} onClick=${() => alternaDia(idx)}>${d}</button>`)}
+      </div>
+      <button type="button" class="bt linha compacto" onClick=${salvaCalendario}><${Ico} n="relogio" t=${18}/>Adicionar lembrete fixo no Calendário</button>
+      <p class="nota">Cria um alerta recorrente no ${iphone ? 'Calendário do iPhone (e Apple Watch)' : android ? 'Google Agenda do Android' : 'Calendário do aparelho'} que toca no horário mesmo sem internet.</p>
+    </div>`}
+  </div>`;
+}
 
 export function Ajustes() {
   const [ocupado, ocupar] = useState(''), [erro, deuErro] = useState('');
@@ -61,6 +151,7 @@ export function Ajustes() {
         <button type="button" class="bt linha" style="margin-top:8px" onClick=${() => abreFolha(FolhaEditarPerfil)}><${Ico} n="lapis"/>Mudar nome e foto neste aparelho</button>
       `}
     </div>`}
+    <${CartaoNotificacoes}/>
     <div class="placa"><h2>Peso e IMC (privado)</h2><p>Acompanhe seu peso, altura, meta e evolução no gráfico — só você vê estes dados.</p><a class="bt linha" style="margin-top:10px" href="#peso"><${Ico} n="peso"/>Abrir Peso e IMC</a></div>
     <div class="placa"><h2>Compartilhar o No Gás</h2><p>Envie o app para amigos já com o link e uma explicação do que ele faz.</p><button type="button" class="bt gas" style="margin-top:10px" onClick=${() => abreFolha(FolhaCompartilhar)}><${Ico} n="compartilhar"/>Compartilhar com amigos</button></div>
     <div class="placa"><h2>${iphone ? 'Apple Saúde e Fitness (iPhone)' : android ? 'Conexão Saúde e Fitness (Android)' : 'Saúde e Fitness (iPhone e Android)'}</h2><p>${iphone ? 'Envie seus treinos (para fechar os anéis) e seu peso ao app Saúde em 1 toque via Atalhos.' : android ? 'Exporte treinos (.tcx), histórico de peso (.csv) e abra Google Fit, Samsung Health ou Conexão Saúde.' : 'Sincronize treinos e peso com Apple Saúde (iPhone) ou Conexão Saúde / Google Fit / Samsung Health (Android).'}</p><button type="button" class="bt linha" style="margin-top:10px" onClick=${() => abreFolha(FolhaGuiaSaude)}><${Ico} n="coracao"/>Configurar sincronização</button></div>

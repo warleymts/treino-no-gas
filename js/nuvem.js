@@ -730,3 +730,10 @@ export async function consomeChegadaAmigo(fromUid) {
     await fb.deleteDoc(fb.doc(db, 'perfis', u.uid, 'chegadas', fromUid));
   } catch { /* já removida ou offline */ }
 }
+
+/** Retorna ID Token JWT atual do Firebase Auth para autenticar chamadas ao backend */
+export async function pegaIdToken() {
+  const u = auth?.currentUser;
+  if (!u) return null;
+  try { return await u.getIdToken(); } catch { return null; }
+}

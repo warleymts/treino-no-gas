@@ -324,6 +324,64 @@ export function mensagemConviteAmigo(codigo, urlBase = '', nome = '') {
   return { titulo, texto, link, completo: link ? `${texto}\n${link}` : texto };
 }
 
+/* ---------- lembrete de treino (.ics recorrente + checagem do dia) ---------- */
+const BYDAY_ICS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+
+/** Gera arquivo .ics de lembrete semanal recorrente para Apple Calendário (iPhone) e Google Agenda (Android) */
+export function geraIcsLembrete({ hora = '18:00', dias = [0, 2, 4], url = '', titulo = 'Hora do treino — No Gás', hojeIso = iso(new Date()) } = {}) {
+  const m = String(hora || '18:00').match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  const hh = m ? m[1] : '18', mm = m ? m[2] : '00';
+  const validos = [...new Set((dias ?? []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort();
+  const escolhidos = validos.length ? validos : [0, 2, 4];
+  const hojeDia = diaDaSemana(hojeIso);
+  let delta = escolhidos.find(d => d >= hojeDia) - hojeDia;
+  if (!Number.isFinite(delta)) delta = 7 - hojeDia + escolhidos[0];
+  const inicioIso = somaDias(hojeIso, delta).replace(/-/g, '');
+  const dtStart = `${inicioIso}T${hh}${mm}00`;
+  const fimMin = Number(hh) * 60 + Number(mm) + 45;
+  const fH = p2(Math.floor((fimMin % 1440) / 60)), fM = p2(fimMin % 60);
+  const dtEnd = `${inicioIso}T${fH}${fM}00`;
+  const byday = escolhidos.map(d => BYDAY_ICS[d]).join(',');
+  const limpoUrl = String(url || '').trim();
+  const desc = limpoUrl ? `Bora abrir o gás e fazer o check-in de hoje!\\n${limpoUrl}` : 'Bora abrir o gás e fazer o check-in de hoje no No Gás!';
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//No Gas//Lembrete de Treino//PT',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    `UID:lembrete-treino-${inicioIso}-${hh}${mm}@nogas`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART:${dtStart}`,
+    `DTEND:${dtEnd}`,
+    `RRULE:FREQ=WEEKLY;BYDAY=${byday}`,
+    `SUMMARY:${titulo}`,
+    `DESCRIPTION:${desc}`,
+    ...(limpoUrl ? [`URL:${limpoUrl}`] : []),
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    'TRIGGER:PT0M',
+    'DESCRIPTION:Hora do treino! Abra o No Gás e faça seu check-in.',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+}
+
+/** Verifica se o lembrete configurado já passou do horário hoje e ainda não houve check-in */
+export function lembretePendenteHoje(lembrete, sessoes = [], hojeIso = iso(new Date()), agora = new Date()) {
+  if (!lembrete?.ativo) return false;
+  const dias = Array.isArray(lembrete.dias) ? lembrete.dias : [];
+  if (!dias.includes(diaDaSemana(hojeIso))) return false;
+  if ((sessoes ?? []).some(s => s && s.dia === hojeIso)) return false;
+  const m = String(lembrete.hora || '').match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  if (!m) return false;
+  const alvoMin = Number(m[1]) * 60 + Number(m[2]);
+  const agoraMin = agora.getHours() * 60 + agora.getMinutes();
+  return agoraMin >= alvoMin;
+}
+
 /** Semanas do mês (segunda a domingo); null fora do mês. mes: 0 a 11 */
 export function gradeDoMes(ano, mes) {
   const n = new Date(ano, mes + 1, 0).getDate();

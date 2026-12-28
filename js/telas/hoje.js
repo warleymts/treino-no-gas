@@ -76,9 +76,11 @@ function Trancado() {
   const outro = async () => { const i = await abreFolha(OutroDia, { hoje: hojeI }); if (i === 'livre') { destravaSom(); toque(); somUi('checkin'); A.fazCheckin(null); } else if (i != null) checkin(i); };
   if (!tem) return html`<${Descanso} hojeI=${hojeI} outro=${outro}/>`;
   const n = d.itens.length;
+  const lemb = { ...E.notifs.lembrete, dias: A.diasLembreteEfetivos() };
+  const mostraLembrete = L.lembretePendenteHoje(lemb, E.sessoes, E.hoje);
   return html`<section class="gas-grade">
     <${Cano} cheio classe="cabeca"/>
-    <div class="placa titulo"><div><${Saudacao}/><p class="quando">${L.dataLonga(E.hoje)}</p><h1>${L.nomeDoDia(d, E.meus)}</h1><p>${n} ${n > 1 ? 'exercícios' : 'exercício'}, uns ${L.estimativa(d.itens, E.meus)} min</p></div><${Ponteiro}/></div>
+    <div class="placa titulo"><div><${Saudacao}/>${mostraLembrete && html`<p class="lembrete-chip"><${Ico} n="sino" t=${14}/><span>Lembrete das ${lemb.hora} · hora de abrir o gás!</span></p>`}<p class="quando">${L.dataLonga(E.hoje)}</p><h1>${L.nomeDoDia(d, E.meus)}</h1><p>${n} ${n > 1 ? 'exercícios' : 'exercício'}, uns ${L.estimativa(d.itens, E.meus)} min</p></div><${Ponteiro}/></div>
     <${Cano} cheio=${abrindo !== null} classe="com-registro" atraso=${280}><${Registro} aberto=${abrindo !== null}/></${Cano}>
     <div class="placa acao"><button type="button" class="bt gas grande" disabled=${abrindo !== null} onClick=${() => checkin(hojeI)}>${abrindo !== null ? 'Abrindo o gás' : 'Fazer check-in'}</button></div>
     <${Cano} cheio=${abrindo !== null} atraso=${430}/>
