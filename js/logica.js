@@ -199,6 +199,17 @@ export function leConviteDaUrl(search = '', hash = '') {
   return null;
 }
 
+/** Extrai um código de amigo de texto colado (código puro, link ou mensagem inteira do WhatsApp) */
+export function extraiCodigoDeTexto(txt = '') {
+  const s = String(txt ?? '').trim();
+  if (!s) return '';
+  const porRegex = s.match(/\bGAS-[A-Z0-9]{4,12}\b/i);
+  if (porRegex) return normalizaCodigoAmigo(porRegex[0]);
+  const porUrl = s.match(/[?&]amigo=([A-Z0-9-]{4,16})/i);
+  if (porUrl) return normalizaCodigoAmigo(porUrl[1]);
+  return normalizaCodigoAmigo(s);
+}
+
 /** Retorna YYYY-MM do mês anterior a hojeIso (YYYY-MM-DD) */
 export function mesAnteriorIso(hojeIso) {
   const ano = Number(hojeIso.slice(0, 4)), mes = Number(hojeIso.slice(5, 7)) - 1;
@@ -304,12 +315,12 @@ export function tempoRelativo(ms, agora = Date.now()) {
 
 /** Mensagem de convite para adicionar amigo no Placar */
 export function mensagemConviteAmigo(codigo, urlBase = '', nome = '') {
-  const link = urlBase ? `${urlBase.replace(/#.*$/, '').replace(/\?.*$/, '')}#placar?amigo=${encodeURIComponent(codigo)}` : '';
+  const link = urlBase ? `${urlBase.replace(/#.*$/, '').replace(/\?.*$/, '')}?amigo=${encodeURIComponent(codigo)}#placar` : '';
   const quem = nome ? nome.trim().split(/\s+/)[0] : '';
   const titulo = 'Entra no meu Placar no No Gás!';
   const texto = quem
-    ? `${quem} te chamou para disputar constância de treino no No Gás!\n\nEntre no placar semanal, campeão do mês e mural “Tá pago!” usando o código ${codigo} ou abrindo o link:`
-    : `Bora disputar constância de treino no No Gás!\n\nEntre na minha lista de amigos usando o código ${codigo} ou abrindo o link:`;
+    ? `${quem} te chamou para disputar constância de treino no No Gás!\n\nCódigo do convite: ${codigo}\n(Se já usa o app na Tela de Início, copie o código e cole em Placar → Pôr código, ou abra o link abaixo:)`
+    : `Bora disputar constância de treino no No Gás!\n\nCódigo do convite: ${codigo}\n(Se já usa o app na Tela de Início, copie o código e cole em Placar → Pôr código, ou abra o link abaixo:)`;
   return { titulo, texto, link, completo: link ? `${texto}\n${link}` : texto };
 }
 

@@ -95,6 +95,24 @@ document.addEventListener('click', ev => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && E.pronto) viraDia(); });
 setInterval(() => { if (document.visibilityState === 'visible' && E.pronto) viraDia(); }, 60000);
 
+function processaUrlEntrada(search = '', hash = '', { abreFolhaPeso = true } = {}) {
+  const kgUrl = lePesoDaUrl(search, hash);
+  const conviteUrl = leConviteDaUrl(search, hash);
+  if (kgUrl != null) {
+    try { history.replaceState(null, '', location.pathname + '#peso'); } catch { /* ok */ }
+    trocaRota('peso');
+    if (abreFolhaPeso) abreFolha(RegistraPeso, { kgInicial: kgUrl, obsInicial: android ? 'Saúde (Android)' : 'Apple Saúde' });
+    return { kgUrl, conviteUrl: null };
+  }
+  if (conviteUrl) {
+    try { history.replaceState(null, '', location.pathname + '#placar'); } catch { /* ok */ }
+    trocaRota('placar');
+    defineConvitePendente(conviteUrl);
+    return { kgUrl: null, conviteUrl };
+  }
+  return { kgUrl: null, conviteUrl: null };
+}
+
 try {
   dizDespertar('Carregando sua ficha…');
   await carrega();
@@ -104,16 +122,22 @@ try {
   alvo.replaceChildren();
   render(html`<${App}/>`, alvo);
 
-  const kgUrl = lePesoDaUrl(location.search, location.hash);
-  const conviteUrl = leConviteDaUrl(location.search, location.hash);
-  if (kgUrl != null) {
-    try { history.replaceState(null, '', location.pathname + '#peso'); } catch { /* ok */ }
-    trocaRota('peso');
-  } else if (conviteUrl) {
-    try { history.replaceState(null, '', location.pathname + '#placar'); } catch { /* ok */ }
-    trocaRota('placar');
-    defineConvitePendente(conviteUrl);
+  const { kgUrl } = processaUrlEntrada(location.search, location.hash, { abreFolhaPeso: false });
+
+  // Android/Chrome PWA instalado (launch_handler: focus-existing): captura links direto na sessão aberta
+  if ('launchQueue' in window && typeof window.launchQueue?.setConsumer === 'function') {
+    window.launchQueue.setConsumer(params => {
+      if (!params?.targetURL) return;
+      try {
+        const u = new URL(params.targetURL);
+        processaUrlEntrada(u.search, u.hash, { abreFolhaPeso: true });
+      } catch { /* url inválida */ }
+    });
   }
+  addEventListener('hashchange', () => {
+    const conv = leConviteDaUrl('', location.hash);
+    if (conv) processaUrlEntrada('', location.hash, { abreFolhaPeso: false });
+  });
 
   dizDespertar('Conectando sua conta…');
   await Promise.race([

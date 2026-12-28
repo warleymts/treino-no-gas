@@ -518,6 +518,13 @@ input::placeholder { color: var(--fraco); opacity: .85; }
 .lista-amigos-gerencia .txt b { display: block; }
 .lista-amigos-gerencia .txt small { display: block; color: var(--fraco); font-size: .8125rem; }
 .so-ico.perigo { color: var(--agulha); }
+.convite-recebido { display: grid; gap: 12px; }
+.convite-recebido h1 { font-size: 1.5rem; }
+.codigo-grande { padding: 12px 14px; border-radius: 8px; background: var(--aguada); border: 2px dashed var(--borda); text-align: center; font-size: 1.5rem; font-weight: 800; letter-spacing: .08em; color: var(--traco); font-feature-settings: 'tnum'; user-select: all; -webkit-user-select: all; }
+.passo-copiado { padding: 10px 12px; border-radius: 6px; background: var(--ok-fundo); color: var(--ok-texto); font-size: .9375rem; line-height: 1.4; }
+.campo-com-acao { display: flex; gap: 8px; align-items: stretch; }
+.campo-com-acao input { flex: 1; min-width: 0; }
+.campo-com-acao .bt { flex: none; padding: 0 14px; }
 
 @media (hover: hover) {
   .bt.gas:hover:not(:disabled) { background: var(--gas-sombra); }

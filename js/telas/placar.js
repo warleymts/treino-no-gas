@@ -3,7 +3,7 @@ import { html, useState } from '../vendor/preact-htm.js';
 import * as A from '../estado.js';
 import * as L from '../logica.js';
 import { abreFolha, fechaFolha } from '../nav.js';
-import { somUi, toque } from '../aparelho.js';
+import { somUi, toque, instalado, iphone } from '../aparelho.js';
 import { Folha, Ico, Chama, Avatar, BotaoGoogle, FolhaEditarPerfil, linkDoApp, copiaTexto } from '../pecas.js';
 const { E } = A;
 
@@ -126,7 +126,7 @@ export function Placar() {
           <span class="rank-pos">${idx + 4}º</span>
           <${Avatar} nome=${p.nome} foto=${p.foto}/>
           <div class="txt"><b>${p.nome}${p.souEu && html`<em class="tag-eu">Você</em>`}</b></div>
-          <div class="rank-score"><b>${p.mesDias}</b><small>dias</small></div>
+          <div class="rank-score"><b>${p.mesDias}</b><small>${p.mesDias === 1 ? 'dia' : 'dias'}</small></div>
         </li>`)}
       </ol>`}
       ${mensal.campeaoAnterior && html`<p class="campeao-ant"><${Ico} n="trofeu" t=${18}/><span>Campeão de ${nomeMesAnt.toLowerCase()}: <b>${mensal.campeaoAnterior.nome}</b> (${mensal.campeaoAnterior.mesAntDias} ${mensal.campeaoAnterior.mesAntDias === 1 ? 'dia' : 'dias'})</span></p>`}
@@ -167,10 +167,44 @@ export function Placar() {
 }
 
 function PlacarDesconectado() {
+  const [copiado, foiCopiado] = useState(false);
+  const convite = E.social.convitePendente;
+  const noNavegador = !instalado();
+
+  const copiarConvite = async () => {
+    if (!convite) return;
+    somUi('salva');
+    const ok = await copiaTexto(convite);
+    foiCopiado(ok);
+    A.avisa(ok ? `Código ${convite} copiado! Abra o app na Tela de Início.` : `Código: ${convite}`);
+  };
+
   return html`<section class="tela-placar">
+    ${convite && html`<div class="placa convite-recebido">
+      <p class="quando">Convite para o Placar</p>
+      <h1>Você recebeu um convite!</h1>
+      <div class="codigo-grande" aria-label=${`Código do convite ${convite}`}>${convite}</div>
+      ${noNavegador ? html`
+        <p class="nota">${iphone
+          ? 'No iPhone, links abrem no Safari por limite do sistema. Se você já usa o No Gás salvo na Tela de Início, copie o código e cole lá — ou entre aqui com Google que sincroniza nos dois.'
+          : 'Se você já instalou o No Gás na Tela de Início, copie o código para colar lá — ou entre aqui com Google que já sincroniza na sua conta.'}</p>
+        <button type="button" class="bt gas grande" onClick=${copiarConvite}>
+          <${Ico} n=${copiado ? 'ok' : 'compartilhar'} t=${20}/>
+          ${copiado ? `Código ${convite} copiado!` : `Copiar código ${convite}`}
+        </button>
+        ${copiado && html`<p class="passo-copiado">Agora abra o ícone do <b>No Gás</b> na sua Tela de Início → aba <b>Placar</b> → <b>+ Pôr código</b> → <b>Colar</b>.</p>`}
+        ${E.nuvem.ativo && html`<${BotaoGoogle} classe="bt linha grande" texto="Ou aceitar aqui com Google"/>`}
+      ` : html`
+        <p class="nota">Entre com sua conta Google para aceitar o convite e ver o ranking com seu amigo.</p>
+        ${E.nuvem.ativo
+          ? html`<${BotaoGoogle} classe="bt gas grande" texto="Entrar com Google e aceitar"/>`
+          : html`<p class="nota">Conecte-se à internet para aceitar o convite.</p>`}
+      `}
+    </div>`}
+
     <div class="placa placar-convite">
       <div class="placar-icone"><${Ico} n="trofeu" t=${36}/></div>
-      <h1>Dispute constância com seus amigos</h1>
+      ${convite ? html`<h2>Como funciona o Placar</h2>` : html`<h1>Dispute constância com seus amigos</h1>`}
       <p>Entre com sua conta Google para montar sua lista personalizada de amigos:</p>
       <ul class="beneficios-placar">
         <li><b>Placar da semana:</b> quem tá no gás e batendo a própria meta.</li>
@@ -178,10 +212,9 @@ function PlacarDesconectado() {
         <li><b>Mural “Tá pago!”:</b> veja os treinos da turma e mande 🔥 em 1 toque.</li>
         <li><b>100% privado no peso:</b> seu peso e IMC nunca são compartilhados.</li>
       </ul>
-      ${E.social.convitePendente && html`<p class="selo-estado st-ok" style="margin-bottom:12px">Convite pronto: código ${E.social.convitePendente}</p>`}
-      ${E.nuvem.ativo
+      ${!convite && (E.nuvem.ativo
         ? html`<${BotaoGoogle} classe="bt gas grande" texto="Entrar com Google e participar"/>`
-        : html`<p class="nota">Conecte-se à internet para ativar o Placar entre amigos.</p>`}
+        : html`<p class="nota">Conecte-se à internet para ativar o Placar entre amigos.</p>`)}
     </div>
   </section>`;
 }
@@ -191,11 +224,32 @@ export function FolhaAdicionarAmigo({ codigoInicial = '' }) {
   const [erro, deuErro] = useState('');
   const [indo, vai] = useState(false);
 
+  const trataEntrada = valor => {
+    deuErro('');
+    const limpo = valor.length > 10 || /amigo=|gas-/i.test(valor) ? L.extraiCodigoDeTexto(valor) : '';
+    poeCod(limpo || valor.toUpperCase().slice(0, 16));
+  };
+
+  const colarDoClipboard = async () => {
+    deuErro('');
+    if (!navigator.clipboard?.readText) return deuErro('Toque e segure no campo acima para colar o código.');
+    try {
+      const txt = await navigator.clipboard.readText();
+      const extraido = L.extraiCodigoDeTexto(txt);
+      if (!extraido) return deuErro('Nenhum código GAS-XXXXX encontrado na área de transferência.');
+      somUi('salva');
+      poeCod(extraido);
+    } catch {
+      deuErro('Toque e segure no campo acima para colar o código.');
+    }
+  };
+
   const adiciona = async ev => {
     ev.preventDefault();
     deuErro('');
-    const limpo = L.normalizaCodigoAmigo(cod);
-    if (!limpo) return deuErro('Digite um código válido (ex.: GAS-7K2MP).');
+    const limpo = L.extraiCodigoDeTexto(cod);
+    if (!limpo) return deuErro('Digite ou cole um código válido (ex.: GAS-7K2MP).');
+    poeCod(limpo);
     vai(true);
     const r = await A.adicionaAmigoPorCodigo(limpo);
     vai(false);
@@ -210,8 +264,11 @@ export function FolhaAdicionarAmigo({ codigoInicial = '' }) {
   return html`<${Folha} titulo="Adicionar amigo">
     <form class="form" onSubmit=${adiciona}>
       <label class="campo">
-        <span>Código do amigo</span>
-        <input value=${cod} maxlength="16" autocomplete="off" autocapitalize="characters" enterkeyhint="go" placeholder="Ex.: GAS-7K2MP" onInput=${ev => { poeCod(ev.target.value.toUpperCase()); deuErro(''); }}/>
+        <span>Código ou mensagem de convite</span>
+        <div class="campo-com-acao">
+          <input value=${cod} autocomplete="off" autocapitalize="characters" enterkeyhint="go" placeholder="Ex.: GAS-7K2MP" onInput=${ev => trataEntrada(ev.target.value)}/>
+          <button type="button" class="bt linha compacto" onClick=${colarDoClipboard}>Colar</button>
+        </div>
       </label>
       ${erro && html`<p class="erro" role="alert">${erro}</p>`}
       <button type="submit" class="bt gas grande" disabled=${indo}><${Ico} n="mais"/>${indo ? 'Procurando…' : 'Adicionar ao meu Placar'}</button>

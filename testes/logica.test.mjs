@@ -120,7 +120,10 @@ test('Placar entre amigos: códigos, ranking semanal, campeão do mês e virada 
   assert.equal(L.tempoRelativo(0, 25 * 60000), 'há 25 min');
   assert.equal(L.tempoRelativo(0, 3 * 3600000), 'há 3 h');
   assert.equal(L.tempoRelativo(0, 26 * 3600000), 'ontem');
-  assert.match(L.mensagemConviteAmigo('GAS-7K2MP', 'https://app.test/', 'Warley Silva').completo, /Warley.*GAS-7K2MP.*#placar\?amigo=GAS-7K2MP/s);
+  assert.equal(L.extraiCodigoDeTexto('7k2mp'), 'GAS-7K2MP');
+  assert.equal(L.extraiCodigoDeTexto('Warley te chamou! Código: gas-8p4qx no No Gás'), 'GAS-8P4QX');
+  assert.equal(L.extraiCodigoDeTexto('https://app.test/?amigo=GAS-3M9TR#placar'), 'GAS-3M9TR');
+  assert.match(L.mensagemConviteAmigo('GAS-7K2MP', 'https://app.test/', 'Warley Silva').completo, /Warley.*GAS-7K2MP.*\?amigo=GAS-7K2MP#placar/s);
 });
 
 test('grade do mês tem 7 colunas e todos os dias', () => {

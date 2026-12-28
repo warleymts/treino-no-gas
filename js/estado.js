@@ -278,7 +278,9 @@ export function defineConvitePendente(cod) {
   if (E.conta) {
     E.social.convitePendente = null;
     adicionaAmigoPorCodigo(limpo);
+    return;
   }
+  muda();
 }
 
 export async function adicionaAmigoPorCodigo(codigoBruto) {
@@ -298,7 +300,10 @@ export async function adicionaAmigoPorCodigo(codigoBruto) {
   guardaKV('amigos');
   reiniciaAssinaturaSocial();
   muda();
-  avisa(`${r.perfil?.nome || 'Amigo'} entrou no seu Placar!`);
+  const noNavegador = typeof matchMedia === 'function' && navigator.standalone !== true && !matchMedia('(display-mode: standalone)').matches;
+  avisa(noNavegador
+    ? `${r.perfil?.nome || 'Amigo'} entrou no seu Placar! Já sincroniza no app da Tela de Início.`
+    : `${r.perfil?.nome || 'Amigo'} entrou no seu Placar!`);
   return { ok: true, perfil: r.perfil };
 }
 
